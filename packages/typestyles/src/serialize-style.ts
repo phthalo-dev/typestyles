@@ -182,14 +182,13 @@ function serializeStyleExpanded(selector: string, properties: CSSProperties): CS
   return rules;
 }
 
-const warnedBareSelectors = new Set<string>();
-
 /**
  * Resolve a nested style key against its parent selector, following CSS Nesting:
  * every item of the key's selector list is a relative selector.
  *
  * - An item containing `&` substitutes it (per parent item when the parent is a list).
- * - An item starting with `[` and no `&` attaches to the parent (`[a]` → `.x[a]`).
+ * - An item starting with `[` or `:` and no `&` attaches to the parent (`[a]` → `.x[a]`,
+ *   `:hover` → `.x:hover`, `::before` → `.x::before`), like StyleX.
  * - Any other item gets an implied `& ` prefix: `.a` → `.x .a`, `> li` → `.x > li`.
  *
  * Returns `null` when the key is not a nested selector.
@@ -205,22 +204,11 @@ export function resolveNestedSelector(parentSelector: string, key: string): stri
     .flatMap((parent) =>
       items.map((item) => {
         if (item.includes('&')) return item.replace(/&/g, parent);
-        if (item.startsWith('[')) return `${parent}${item}`;
-        warnBareSelector(item, key);
+        if (item.startsWith('[') || item.startsWith(':')) return `${parent}${item}`;
         return `${parent} ${item}`;
       }),
     )
     .join(', ');
-}
-
-function warnBareSelector(item: string, key: string): void {
-  if (process.env.NODE_ENV === 'production' || !item.startsWith(':')) return;
-  if (warnedBareSelectors.has(item)) return;
-  warnedBareSelectors.add(item);
-  console.warn(
-    `[typestyles] Nested key "${key}" has no "&", so "${item}" is a descendant selector ` +
-      `(CSS Nesting). Use "&${item}" to target the element itself.`,
-  );
 }
 
 function splitSelectorList(selector: string): string[] {

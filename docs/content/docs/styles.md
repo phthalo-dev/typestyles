@@ -149,7 +149,7 @@ A key is treated as a selector when it contains `&` or starts with `.`, `#`, `[`
 
 With a selector-list parent, the result is the cross product: `'.p &, &.q': { '.a, .b': … }` emits `.p .x .a, .p .x .b, .x.q .a, .x.q .b`.
 
-> **Pseudo-classes need `&`.** `':hover'` without `&` means `& :hover`, a _descendant_ in native CSS nesting and here. Write `'&:hover'` to target the element itself. In development, typestyles warns when a key item starts with `:` and has no `&`.
+> **Pseudo-classes and pseudo-elements attach to the element itself**, as in StyleX: `':hover'` is the same as `'&:hover'`. For a descendant pseudo, add a space with `&`: `'& :hover'` emits `.x :hover`.
 
 Prefer this over `'& :is(.a, .b)'` when specificity matters: `:is()` takes the highest specificity of its arguments, so a list of selectors expands to separate, correctly weighted selectors instead.
 

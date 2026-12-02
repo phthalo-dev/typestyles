@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vite-plus/test';
+import { describe, it, expect } from 'vite-plus/test';
 import { toKebabCase, serializeStyle, resolveNestedSelector } from './serialize-style';
 
 describe('toKebabCase', () => {
@@ -282,18 +282,17 @@ describe('nested selector lists are relative selectors (CSS Nesting)', () => {
     expect(resolveNestedSelector('.x', '--foo')).toBeNull();
   });
 
-  it('warns once in dev when a pseudo-class has no &', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      expect(css({ ':focus-visible-unique': { color: 'red' } })).toBe(
-        '.x :focus-visible-unique { color: red; }',
-      );
-      css({ ':focus-visible-unique': { color: 'red' } });
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain('&:focus-visible-unique');
-    } finally {
-      warn.mockRestore();
-    }
+  it('attaches bare pseudo-classes and pseudo-elements to the parent itself', () => {
+    expect(css({ ':hover': { color: 'red' } })).toBe('.x:hover { color: red; }');
+    expect(css({ '::before': { content: '""' } })).toBe('.x::before { content: ""; }');
+    expect(css({ ':hover, :focus-visible': { color: 'red' } })).toBe(
+      '.x:hover, .x:focus-visible { color: red; }',
+    );
+    expect(css({ ':not(.a) .b': { color: 'red' } })).toBe('.x:not(.a) .b { color: red; }');
+  });
+
+  it('uses & with a space for a descendant pseudo', () => {
+    expect(css({ '& :hover': { color: 'red' } })).toBe('.x :hover { color: red; }');
   });
 });
 
