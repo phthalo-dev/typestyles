@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import type { CSSProperties } from './types';
 import {
   formatDeclaration,
@@ -21,7 +22,7 @@ export type AtomicDecomposition = {
 };
 
 function isNestedPropertyKey(key: string): boolean {
-  return key.includes('&') || key.startsWith('[');
+  return isNestedSelectorKey(key);
 }
 
 function atomicClassName(cfg: ClassNamingConfig, declKey: string, value: unknown): string {

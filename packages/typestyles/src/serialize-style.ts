@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import type { CSSProperties } from './types';
 import type { BreakpointMap } from './breakpoints';
 import { expandResponsiveInProperties } from './breakpoints';
@@ -181,28 +182,45 @@ function serializeStyleExpanded(selector: string, properties: CSSProperties): CS
   return rules;
 }
 
+const warnedBareSelectors = new Set<string>();
+
+/**
+ * Resolve a nested style key against its parent selector, following CSS Nesting:
+ * every item of the key's selector list is a relative selector.
+ *
+ * - An item containing `&` substitutes it (per parent item when the parent is a list).
+ * - An item starting with `[` and no `&` attaches to the parent (`[a]` → `.x[a]`).
+ * - Any other item gets an implied `& ` prefix: `.a` → `.x .a`, `> li` → `.x > li`.
+ *
+ * Returns `null` when the key is not a nested selector.
+ */
 export function resolveNestedSelector(parentSelector: string, key: string): string | null {
-  // Parent placeholder anywhere in the key (e.g. `html[data-mode="dark"] &`, `.wrap &`).
-  if (key.includes('&')) {
-    // CSS nesting: `&` stands for the whole parent list, so a list parent
-    // (`.a &, &.b`) must be substituted item by item — not pasted in whole, which
-    // would leave all but the last item without the nested part.
-    const parents = splitSelectorList(parentSelector);
-    if (parents.length > 1) {
-      const keys = splitSelectorList(key);
-      return parents.flatMap((parent) => keys.map((part) => part.replace(/&/g, parent))).join(', ');
-    }
-    return key.replace(/&/g, parentSelector);
-  }
+  if (!isNestedSelectorKey(key)) return null;
 
-  // Support attribute selectors without requiring "&", including selector lists:
-  // '[data-state="open"], [aria-expanded="true"]'
-  if (key.startsWith('[')) {
-    const parts = splitSelectorList(key);
-    return parts.map((part) => `${parentSelector}${part.trimStart()}`).join(', ');
-  }
+  const parents = splitSelectorList(parentSelector);
+  if (parents.length === 0) parents.push(parentSelector);
+  const items = splitSelectorList(key);
 
-  return null;
+  return parents
+    .flatMap((parent) =>
+      items.map((item) => {
+        if (item.includes('&')) return item.replace(/&/g, parent);
+        if (item.startsWith('[')) return `${parent}${item}`;
+        warnBareSelector(item, key);
+        return `${parent} ${item}`;
+      }),
+    )
+    .join(', ');
+}
+
+function warnBareSelector(item: string, key: string): void {
+  if (process.env.NODE_ENV === 'production' || !item.startsWith(':')) return;
+  if (warnedBareSelectors.has(item)) return;
+  warnedBareSelectors.add(item);
+  console.warn(
+    `[typestyles] Nested key "${key}" has no "&", so "${item}" is a descendant selector ` +
+      `(CSS Nesting). Use "&${item}" to target the element itself.`,
+  );
 }
 
 function splitSelectorList(selector: string): string[] {

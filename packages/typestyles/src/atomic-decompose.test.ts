@@ -35,6 +35,15 @@ describe('decomposeAtomicStyle', () => {
     expect(x.classNames).not.toBe(y.classNames);
   });
 
+  it('treats bare nested selectors (no &) and lists as descendants', () => {
+    const { rules } = decomposeAtomicStyle(cfg, {
+      '.a, .b': { color: 'blue' },
+      '> li': { color: 'red' },
+    });
+    expect(rules[0]?.css).toMatch(/^\.a-[a-z0-9]+ \.a, \.a-[a-z0-9]+ \.b \{ color: blue; \}$/);
+    expect(rules[1]?.css).toMatch(/^\.a-[a-z0-9]+ > li \{ color: red; \}$/);
+  });
+
   it('handles nested pseudo selectors', () => {
     const { classNames, rules } = decomposeAtomicStyle(cfg, {
       color: 'black',

@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import { isRegisteredPropertyRef } from './var-ref-tree';
 import type { CSSProperties, CreatedTokenRef, TokenValues } from './types';
 import { getTokenLeafValues } from './tokens';
@@ -147,7 +148,7 @@ export function isResponsiveObject(
   for (const key of keys) {
     if (BASE_KEYS.has(key)) continue;
     if (breakpointNames?.has(key)) continue;
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) return false;
+    if (isNestedSelectorKey(key) || key.startsWith('@')) return false;
     if (breakpointNames == null) continue;
     return false;
   }
@@ -167,7 +168,7 @@ export function looksLikeResponsiveObject(value: unknown): boolean {
 
   for (const key of keys) {
     if (BASE_KEYS.has(key)) continue;
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) return false;
+    if (isNestedSelectorKey(key) || key.startsWith('@')) return false;
   }
 
   return true;
@@ -239,7 +240,7 @@ function mergeStyleFragments(base: CSSProperties, fragment: CSSProperties): CSSP
 }
 
 function isNestedPropertyKey(key: string): boolean {
-  return key.includes('&') || key.startsWith('[');
+  return isNestedSelectorKey(key);
 }
 
 /**

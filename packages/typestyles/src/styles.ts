@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import type {
   CSSProperties,
   CSSPropertiesWithUtils,
@@ -791,7 +792,7 @@ function expandStyleWithUtils<U extends StyleUtils>(
   for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
     if (value == null) continue;
 
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) {
+    if (isNestedSelectorKey(key) || key.startsWith('@')) {
       if (isObject(value)) {
         assignStyleEntry(
           expanded,
