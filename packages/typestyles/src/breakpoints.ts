@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import { isRegisteredPropertyRef } from './var-ref-tree';
 import type { CSSProperties, CreatedTokenRef, TokenValues } from './types';
 import { getTokenLeafValues } from './tokens';
@@ -114,7 +115,8 @@ export function validateResponsiveObject(
   if (!breakpoints) {
     throw new Error(
       `[typestyles] Responsive object on "${prop}" requires \`breakpoints\` on \`createStyles\` / \`createTypeStyles\`. ` +
-        `Register breakpoints once, e.g. \`createTypeStyles({ breakpoints: { md: '(min-width: 768px)' } })\`.`,
+        `Register breakpoints once, e.g. \`createTypeStyles({ breakpoints: { md: '(min-width: 768px)' } })\`. ` +
+        nestedSelectorHint(prop),
     );
   }
 
@@ -123,10 +125,15 @@ export function validateResponsiveObject(
     if (!breakpointNames.has(key)) {
       throw new Error(
         `[typestyles] Unknown breakpoint "${key}" in responsive value for "${prop}". ` +
-          `Registered breakpoints: ${Object.keys(breakpoints).join(', ') || '(none)'}.`,
+          `Registered breakpoints: ${Object.keys(breakpoints).join(', ') || '(none)'}. ` +
+          nestedSelectorHint(prop),
       );
     }
   }
+}
+
+function nestedSelectorHint(prop: string): string {
+  return `If "${prop}" is meant to be a nested selector (e.g. an element selector), write it with "&": "& ${prop}".`;
 }
 
 export function isResponsiveObject(
@@ -147,7 +154,7 @@ export function isResponsiveObject(
   for (const key of keys) {
     if (BASE_KEYS.has(key)) continue;
     if (breakpointNames?.has(key)) continue;
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) return false;
+    if (isNestedSelectorKey(key) || key.startsWith('@')) return false;
     if (breakpointNames == null) continue;
     return false;
   }
@@ -167,7 +174,7 @@ export function looksLikeResponsiveObject(value: unknown): boolean {
 
   for (const key of keys) {
     if (BASE_KEYS.has(key)) continue;
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) return false;
+    if (isNestedSelectorKey(key) || key.startsWith('@')) return false;
   }
 
   return true;
@@ -239,7 +246,7 @@ function mergeStyleFragments(base: CSSProperties, fragment: CSSProperties): CSSP
 }
 
 function isNestedPropertyKey(key: string): boolean {
-  return key.includes('&') || key.startsWith('[');
+  return isNestedSelectorKey(key);
 }
 
 /**
@@ -254,7 +261,7 @@ export function expandResponsiveInProperties(
   for (const [prop, value] of Object.entries(properties)) {
     if (value == null) continue;
 
-    if (isNestedPropertyKey(prop) || prop.startsWith('@')) {
+    if ((isNestedPropertyKey(prop) || prop.startsWith('@')) && isPlainObject(value)) {
       const expandedChild = expandResponsiveInProperties(value as CSSProperties, breakpoints);
       const existing = (result as Record<string, unknown>)[prop];
       if (existing && isPlainObject(existing)) {

@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import type { CSSProperties } from './types';
 import { formatDeclaration } from './serialize-style';
 import { insertRule } from '#sheet';
@@ -16,7 +17,7 @@ function serializeDeclarations(properties: CSSProperties): string {
   for (const [prop, value] of Object.entries(properties)) {
     if (value == null) continue;
     // Keyframe stops only contain plain properties — skip nested selectors/at-rules
-    if (prop.startsWith('&') || prop.startsWith('@')) continue;
+    if (isNestedSelectorKey(prop) || prop.startsWith('@')) continue;
 
     // Custom properties are case-sensitive and never take a unit
     if (prop.startsWith('--')) {

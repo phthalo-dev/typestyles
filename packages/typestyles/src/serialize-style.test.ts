@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vite-plus/test';
+import { describe, it, expect, vi } from 'vite-plus/test';
 import { toKebabCase, serializeStyle, resolveNestedSelector } from './serialize-style';
 
 describe('toKebabCase', () => {
@@ -235,6 +235,94 @@ describe('nested & under a selector-list parent', () => {
   });
 });
 
+describe('nested selector lists are relative selectors (CSS Nesting)', () => {
+  const css = (props: Record<string, unknown>) =>
+    serializeStyle('.x', props as never)
+      .map((r) => r.css)
+      .join('\n');
+
+  it('gives items without & an implied descendant prefix', () => {
+    expect(css({ '& .a, .b': { color: 'blue' } })).toBe('.x .a, .x .b { color: blue; }');
+    expect(css({ '.a, .b': { color: 'blue' } })).toBe('.x .a, .x .b { color: blue; }');
+  });
+
+  it('treats a key without & that starts with a selector character as a nested selector', () => {
+    expect(css({ '.c': { color: 'green' } })).toBe('.x .c { color: green; }');
+    expect(css({ '#id': { color: 'green' } })).toBe('.x #id { color: green; }');
+    expect(css({ '*': { margin: 0 } })).toBe('.x * { margin: 0; }');
+  });
+
+  it('puts & before a leading combinator', () => {
+    expect(css({ '> li': { color: 'red' } })).toBe('.x > li { color: red; }');
+    expect(css({ '+ .b': { color: 'red' } })).toBe('.x + .b { color: red; }');
+    expect(css({ '~ .b, > .c': { color: 'red' } })).toBe('.x ~ .b, .x > .c { color: red; }');
+  });
+
+  it('does not split commas inside :is() / attribute values', () => {
+    expect(css({ '.a:is(.b, .c), [data-x="1,2"]': { color: 'red' } })).toBe(
+      '.x .a:is(.b, .c), .x[data-x="1,2"] { color: red; }',
+    );
+  });
+
+  it('keeps & and [ keys emitting what they did before', () => {
+    expect(css({ '&:hover': { color: 'red' } })).toBe('.x:hover { color: red; }');
+    expect(css({ '.wrap &': { color: 'red' } })).toBe('.wrap .x { color: red; }');
+    expect(css({ '[a], [b]': { color: 'red' } })).toBe('.x[a], .x[b] { color: red; }');
+  });
+
+  it('takes the cross product with a list parent', () => {
+    expect(resolveNestedSelector('.p .x, .x.q', '.a, .b')).toBe(
+      '.p .x .a, .p .x .b, .x.q .a, .x.q .b',
+    );
+  });
+
+  it('does not treat properties or custom properties as selectors', () => {
+    expect(css({ color: 'red', '--foo': 'bar', '-webkit-x': 'y' })).toContain('--foo: bar');
+    expect(resolveNestedSelector('.x', 'color')).toBeNull();
+    expect(resolveNestedSelector('.x', '--foo')).toBeNull();
+  });
+
+  it('attaches bare pseudo-classes and pseudo-elements to the parent itself', () => {
+    expect(css({ ':hover': { color: 'red' } })).toBe('.x:hover { color: red; }');
+    expect(css({ '::before': { content: '""' } })).toBe('.x::before { content: ""; }');
+    expect(css({ ':hover, :focus-visible': { color: 'red' } })).toBe(
+      '.x:hover, .x:focus-visible { color: red; }',
+    );
+    expect(css({ ':not(.a) .b': { color: 'red' } })).toBe('.x:not(.a) .b { color: red; }');
+  });
+
+  it('treats :root and :host as ancestors, so a bare key is a descendant', () => {
+    expect(css({ ':root .a': { color: 'red' } })).toBe('.x :root .a { color: red; }');
+    expect(css({ ':host(.dark) .a': { color: 'red' } })).toBe('.x :host(.dark) .a { color: red; }');
+  });
+
+  it('does not substitute & inside quoted attribute values', () => {
+    expect(css({ '&[data-x="a&b"]': { color: 'red' } })).toBe('.x[data-x="a&b"] { color: red; }');
+  });
+
+  it('warns and skips a selector key whose value is not an object', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(css({ '.a': 'red' })).toBe('');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('".a"'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('suggests & when an element selector is mistaken for a property', () => {
+    expect(() =>
+      serializeStyle('.x', { li: { color: 'red' } } as never, {
+        breakpoints: { sm: '(min-width: 640px)' },
+      }),
+    ).toThrow(/"& li"/);
+  });
+
+  it('uses & with a space for a descendant pseudo', () => {
+    expect(css({ '& :hover': { color: 'red' } })).toBe('.x :hover { color: red; }');
+  });
+});
+
 describe('custom property declarations', () => {
   const css = (props: Record<string, unknown>) =>
     serializeStyle('.x', props as never)
@@ -262,5 +350,19 @@ describe('custom property declarations', () => {
     });
     expect(out).toContain('--minWidth: 0px');
     expect(out).toContain('--maxWidth: 1px');
+  });
+});
+
+describe('nested selectors with breakpoints registered', () => {
+  it('does not report an unknown breakpoint for a bare nested selector', () => {
+    const rules = serializeStyle(
+      '.x',
+      { '.c': { color: 'green' }, '> li, .d': { color: 'red' } } as never,
+      { breakpoints: { sm: '(min-width: 640px)' } },
+    );
+    expect(rules.map((r) => r.css)).toEqual([
+      '.x .c { color: green; }',
+      '.x > li, .x .d { color: red; }',
+    ]);
   });
 });

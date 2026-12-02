@@ -1,3 +1,4 @@
+import { isNestedSelectorKey } from './selector-keys';
 import { isRegisteredPropertyRef } from './var-ref-tree';
 import type { CSSProperties } from './types';
 import { lightDark } from './color';
@@ -108,7 +109,7 @@ export function isColorModeObject(
 
   for (const key of keys) {
     if (colorModes.includes(key)) continue;
-    if (key.startsWith('&') || key.startsWith('[') || key.startsWith('@')) return false;
+    if (isNestedSelectorKey(key) || key.startsWith('@')) return false;
     return false;
   }
 
@@ -250,7 +251,7 @@ function mergeStyleFragments(base: CSSProperties, fragment: CSSProperties): CSSP
 }
 
 function isNestedPropertyKey(key: string): boolean {
-  return key.includes('&') || key.startsWith('[');
+  return isNestedSelectorKey(key);
 }
 
 /**
@@ -276,7 +277,7 @@ export function expandColorModesInProperties(
       continue;
     }
 
-    if (isNestedPropertyKey(prop) || prop.startsWith('@')) {
+    if ((isNestedPropertyKey(prop) || prop.startsWith('@')) && isPlainObject(value)) {
       const expandedChild = expandColorModesInProperties(
         value as CSSProperties,
         colorModes,
