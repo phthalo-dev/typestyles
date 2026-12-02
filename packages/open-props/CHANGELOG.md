@@ -1,5 +1,12 @@
 # @typestyles/open-props
 
+## 0.3.50
+
+### Patch Changes
+
+- Updated dependencies [[`8f7ceb9`](https://github.com/phthalo-dev/typestyles/commit/8f7ceb9379d04cdbf9d87eebb376df73fcd63fef)]:
+  - typestyles@0.39.0
+
 ## 0.3.49
 
 ### Patch Changes
