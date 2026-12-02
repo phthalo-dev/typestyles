@@ -122,7 +122,7 @@ const button = recipe({
 
 ### Descendant selectors and selector lists
 
-Like [CSS Nesting](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), every item of a nested key is a **relative selector** resolved against the parent. You don't need to repeat `&` on each item:
+Modeled on [CSS Nesting](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting) (with one deliberate difference for pseudos, below), every item of a nested key is a **relative selector** resolved against the parent. You don't need to repeat `&` on each item:
 
 | Key                | Emits                | Rule                                                |
 | ------------------ | -------------------- | --------------------------------------------------- |
@@ -149,7 +149,9 @@ A key is treated as a selector when it contains `&` or starts with `.`, `#`, `[`
 
 With a selector-list parent, the result is the cross product: `'.p &, &.q': { '.a, .b': … }` emits `.p .x .a, .p .x .b, .x.q .a, .x.q .b`.
 
-> **Pseudo-classes and pseudo-elements attach to the element itself**, as in StyleX: `':hover'` is the same as `'&:hover'`. For a descendant pseudo, add a space with `&`: `'& :hover'` emits `.x :hover`.
+> **Pseudo-classes and pseudo-elements attach to the element itself**, as in StyleX: `':hover'` is the same as `'&:hover'`. This differs from native CSS Nesting, where a bare `:hover` is a descendant. For a descendant pseudo, add a space with `&`: `'& :hover'` emits `.x :hover`. `:root` and `:host` are the exception, since they can only match an ancestor: `':root .a'` emits `.x :root .a`.
+
+**Element selectors need `&`.** `li` can't be told apart from a property name, so write `'& li'` (or `'> li'`). The error for an object-valued key that isn't a breakpoint suggests this.
 
 Prefer this over `'& :is(.a, .b)'` when specificity matters: `:is()` takes the highest specificity of its arguments, so a list of selectors expands to separate, correctly weighted selectors instead.
 

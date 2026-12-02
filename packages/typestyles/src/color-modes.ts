@@ -277,7 +277,7 @@ export function expandColorModesInProperties(
       continue;
     }
 
-    if (isNestedPropertyKey(prop) || prop.startsWith('@')) {
+    if ((isNestedPropertyKey(prop) || prop.startsWith('@')) && isPlainObject(value)) {
       const expandedChild = expandColorModesInProperties(
         value as CSSProperties,
         colorModes,

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vite-plus/test';
+import { describe, it, expect, vi } from 'vite-plus/test';
 import { toKebabCase, serializeStyle, resolveNestedSelector } from './serialize-style';
 
 describe('toKebabCase', () => {
@@ -289,6 +289,33 @@ describe('nested selector lists are relative selectors (CSS Nesting)', () => {
       '.x:hover, .x:focus-visible { color: red; }',
     );
     expect(css({ ':not(.a) .b': { color: 'red' } })).toBe('.x:not(.a) .b { color: red; }');
+  });
+
+  it('treats :root and :host as ancestors, so a bare key is a descendant', () => {
+    expect(css({ ':root .a': { color: 'red' } })).toBe('.x :root .a { color: red; }');
+    expect(css({ ':host(.dark) .a': { color: 'red' } })).toBe('.x :host(.dark) .a { color: red; }');
+  });
+
+  it('does not substitute & inside quoted attribute values', () => {
+    expect(css({ '&[data-x="a&b"]': { color: 'red' } })).toBe('.x[data-x="a&b"] { color: red; }');
+  });
+
+  it('warns and skips a selector key whose value is not an object', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(css({ '.a': 'red' })).toBe('');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('".a"'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('suggests & when an element selector is mistaken for a property', () => {
+    expect(() =>
+      serializeStyle('.x', { li: { color: 'red' } } as never, {
+        breakpoints: { sm: '(min-width: 640px)' },
+      }),
+    ).toThrow(/"& li"/);
   });
 
   it('uses & with a space for a descendant pseudo', () => {

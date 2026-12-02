@@ -137,6 +137,10 @@ export function serializeStyle(
   return serializeStyleExpanded(selector, expanded);
 }
 
+function isPlainObjectValue(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function serializeStyleExpanded(selector: string, properties: CSSProperties): CSSRule[] {
   const rules: CSSRule[] = [];
   const declarations: string[] = [];
@@ -155,6 +159,12 @@ function serializeStyleExpanded(selector: string, properties: CSSProperties): CS
 
     const nestedSelector = resolveNestedSelector(selector, prop);
     if (nestedSelector) {
+      if (process.env.NODE_ENV !== 'production' && !isPlainObjectValue(value)) {
+        console.warn(
+          `[typestyles] Nested selector key "${prop}" needs an object of styles, got ${typeof value}.`,
+        );
+        continue;
+      }
       rules.push(...serializeStyleExpanded(nestedSelector, value as CSSProperties));
     } else if (prop.startsWith('@')) {
       // At-rule: wrap the serialized content in the at-rule
@@ -203,12 +213,36 @@ export function resolveNestedSelector(parentSelector: string, key: string): stri
   return parents
     .flatMap((parent) =>
       items.map((item) => {
-        if (item.includes('&')) return item.replace(/&/g, parent);
-        if (item.startsWith('[') || item.startsWith(':')) return `${parent}${item}`;
+        if (item.includes('&')) return replaceNesting(item, parent);
+        if (item.startsWith('[') || (item.startsWith(':') && !DESCENDANT_PSEUDO_RE.test(item))) {
+          return `${parent}${item}`;
+        }
         return `${parent} ${item}`;
       }),
     )
     .join(', ');
+}
+
+/** Pseudos that only make sense on an ancestor, so a bare key means a descendant (`.x :root`). */
+const DESCENDANT_PSEUDO_RE = /^:(root|host)(?![\w-])/;
+
+/** Replace `&` with the parent, ignoring `&` inside quoted strings. */
+function replaceNesting(item: string, parent: string): string {
+  let out = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < item.length; i++) {
+    const char = item[i];
+    if (quote) {
+      if (char === quote && item[i - 1] !== '\\') quote = null;
+      out += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      out += char;
+    } else {
+      out += char === '&' ? parent : char;
+    }
+  }
+  return out;
 }
 
 function splitSelectorList(selector: string): string[] {

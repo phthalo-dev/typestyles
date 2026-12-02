@@ -115,7 +115,8 @@ export function validateResponsiveObject(
   if (!breakpoints) {
     throw new Error(
       `[typestyles] Responsive object on "${prop}" requires \`breakpoints\` on \`createStyles\` / \`createTypeStyles\`. ` +
-        `Register breakpoints once, e.g. \`createTypeStyles({ breakpoints: { md: '(min-width: 768px)' } })\`.`,
+        `Register breakpoints once, e.g. \`createTypeStyles({ breakpoints: { md: '(min-width: 768px)' } })\`. ` +
+        nestedSelectorHint(prop),
     );
   }
 
@@ -124,10 +125,15 @@ export function validateResponsiveObject(
     if (!breakpointNames.has(key)) {
       throw new Error(
         `[typestyles] Unknown breakpoint "${key}" in responsive value for "${prop}". ` +
-          `Registered breakpoints: ${Object.keys(breakpoints).join(', ') || '(none)'}.`,
+          `Registered breakpoints: ${Object.keys(breakpoints).join(', ') || '(none)'}. ` +
+          nestedSelectorHint(prop),
       );
     }
   }
+}
+
+function nestedSelectorHint(prop: string): string {
+  return `If "${prop}" is meant to be a nested selector (e.g. an element selector), write it with "&": "& ${prop}".`;
 }
 
 export function isResponsiveObject(
@@ -255,7 +261,7 @@ export function expandResponsiveInProperties(
   for (const [prop, value] of Object.entries(properties)) {
     if (value == null) continue;
 
-    if (isNestedPropertyKey(prop) || prop.startsWith('@')) {
+    if ((isNestedPropertyKey(prop) || prop.startsWith('@')) && isPlainObject(value)) {
       const expandedChild = expandResponsiveInProperties(value as CSSProperties, breakpoints);
       const existing = (result as Record<string, unknown>)[prop];
       if (existing && isPlainObject(existing)) {
