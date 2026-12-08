@@ -1,5 +1,12 @@
 # @typestyles/props
 
+## 0.4.51
+
+### Patch Changes
+
+- Updated dependencies [[`20cd76a`](https://github.com/phthalo-dev/typestyles/commit/20cd76a24158e81819fcdcdd8ebf4009f256fbab)]:
+  - typestyles@0.39.1
+
 ## 0.4.50
 
 ### Patch Changes
