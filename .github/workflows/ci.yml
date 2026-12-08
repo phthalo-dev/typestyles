@@ -64,35 +64,27 @@ jobs:
       # Bun is needed by the @typestyles/esbuild Bun integration test (it skips when absent).
       - uses: oven-sh/setup-bun@v2
 
-      # Browser tests (`*.browser.test.ts` in packages/typestyles) run in headless Chromium. Cache the
-      # download keyed on the Playwright version; system libraries are not cached, so a cache hit
-      # still installs OS deps.
+      # Browser tests (`*.browser.test.ts` in packages/typestyles) run in headless Chromium. This is
+      # the only job that runs tests; the others build, benchmark or publish and need no browser.
+      # The version comes from Node resolution, not a node_modules path, so it survives layout changes.
       - name: Get Playwright version
         id: playwright
-        run: echo "version=$(node -p "require('./packages/typestyles/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        working-directory: packages/typestyles
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      - name: Install Chromium (with system deps)
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+      # System libraries are not cached. On a cache hit this skips the download and only installs them.
+      - name: Install Chromium with system deps
         uses: nick-fields/retry@v3
         with:
           max_attempts: 3
           timeout_minutes: 15
           command: vp exec --filter typestyles playwright install --with-deps chromium
-
-      - name: Install Chromium system deps (cached browser)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        uses: nick-fields/retry@v3
-        with:
-          max_attempts: 3
-          timeout_minutes: 15
-          command: vp exec --filter typestyles playwright install-deps chromium
 
       # Builds every package (publishing needs every dist), then check, then tests.
       - run: vp run ci
