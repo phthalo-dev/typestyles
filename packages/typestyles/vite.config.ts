@@ -1,5 +1,18 @@
+import { existsSync } from 'node:fs';
+import { chromium } from 'playwright';
 import { defineConfig } from 'vite-plus';
 import { playwright } from 'vite-plus/test/browser-playwright';
+
+// Browser tests (`*.browser.test.ts`) run in headless Chromium via Playwright. Fail early with an
+// actionable message instead of Playwright's launch error when the browser is not installed.
+// Only checked for test runs, so `vp pack` (build, benchmark and release jobs) needs no browser.
+const chromiumPath = chromium.executablePath();
+if (process.argv.some((arg) => /[\\/]vitest\.mjs$/.test(arg)) && !existsSync(chromiumPath)) {
+  throw new Error(
+    `Playwright Chromium is not installed (expected ${chromiumPath}).\n` +
+      'Run `pnpm --filter typestyles exec playwright install chromium` once, then retry.',
+  );
+}
 
 export default defineConfig({
   test: {

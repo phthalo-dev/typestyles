@@ -72,6 +72,18 @@ pnpm --filter typestyles test
 pnpm --filter typestyles build
 ```
 
+### Browser tests
+
+Files named `*.browser.test.ts` in `packages/typestyles` run in headless Chromium (Playwright, Vitest browser mode) as the `browser` project; every other test is the `jsdom` project. Both run in the default `vp test run`, so `pnpm test`, `pnpm verify` and the pre-push hook need Chromium. Use them for live CSSOM behaviour jsdom does not model (CSS Nesting, `@layer`, `@container`, `@scope`, cascade order). Assert what the page shows (computed style, running animations); read the live sheet only when headless Chromium shows nothing, as for `@starting-style`.
+
+One-time setup per machine (the test run fails with this hint when the browser is missing):
+
+```bash
+pnpm --filter typestyles exec playwright install chromium
+```
+
+To run one project: `vp test run --project browser` (or `jsdom`) from `packages/typestyles`.
+
 ## Documentation for agents
 
 - Prefer fetching **clean markdown** over parsing HTML: `https://typestyles.dev/docs/<slug>.md`
@@ -116,7 +128,7 @@ Say what should fail. An unused `@ts-expect-error` fails typecheck, which is the
 
 All three repos (`typestyles`, `var-ui`, `homeslate`) use the same pipeline. Everything lives in `.github/workflows/ci.yml`.
 
-- **Verify** is the status check to require on `main`. It runs `vp run ci`, the same command the pre-push hook runs, so run it before pushing. Every package under `packages/*` is built and published. `Benchmark` runs on PRs that touch `packages/typestyles`, `benchmarks` or the lockfile.
+- **Verify** is the status check to require on `main`. It runs `vp run ci`, the same command the pre-push hook runs, so run it before pushing. It is the only job that runs tests, so it is the only one that installs Chromium. Every package under `packages/*` is built and published. `Benchmark` runs on PRs that touch `packages/typestyles`, `benchmarks` or the lockfile.
 - **Release** runs on `main` after `Verify`. It reuses the `dist` that `Verify` built, mints a token from the GitHub App (so the version PR and tags trigger CI), and runs the changesets action.
 - **Deploy docs / Preview docs** build the docs site with the Netlify CLI (`netlify deploy --build`) and deploy it: production after `Verify` on `main`, a `deploy-preview-<PR>` alias with a sticky comment on same-repo PRs. They only run when docs or the packages they use changed (the `Changes` job). Netlify's own git builds are turned off (`ignore = "exit 0"` in `netlify.toml`).
 - **Unstable publish** runs on every push to `main` (in parallel with Release, after `Verify`), and can also be run manually: Actions → CI → Run workflow → tick `unstable`. It versions every package as `0.0.0-unstable.<sha>` and publishes with the `unstable` tag. It lives in `ci.yml` (not its own file) because the npm trusted publisher is bound to that filename.
