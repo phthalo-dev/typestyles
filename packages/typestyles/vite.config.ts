@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus';
+import { playwright } from 'vite-plus/test/browser-playwright';
 
 export default defineConfig({
   test: {
@@ -7,9 +8,33 @@ export default defineConfig({
     // https://viteplus.dev/guide/vitest-v5#remove-unneeded-compatibility-settings
     // https://vitest.dev/guide/migration/#clearmocks-is-enabled-by-default
     clearMocks: false,
-    environment: 'jsdom',
-    include: ['src/**/*.test.ts'],
     alias: { '#sheet': new URL('./src/sheet.ts', import.meta.url).pathname },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'jsdom',
+          environment: 'jsdom',
+          include: ['src/**/*.test.ts'],
+          exclude: ['**/node_modules/**', 'src/**/*.browser.test.ts'],
+        },
+      },
+      {
+        // Live-CSSOM behaviour jsdom does not model (CSS Nesting gives every
+        // CSSStyleRule a `cssRules` list), in headless Chromium.
+        extends: true,
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
   },
   pack: [
     {

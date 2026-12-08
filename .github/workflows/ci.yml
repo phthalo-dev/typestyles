@@ -64,6 +64,36 @@ jobs:
       # Bun is needed by the @typestyles/esbuild Bun integration test (it skips when absent).
       - uses: oven-sh/setup-bun@v2
 
+      # Browser tests (`*.browser.test.ts` in packages/typestyles) run in headless Chromium. Cache the
+      # download keyed on the Playwright version; system libraries are not cached, so a cache hit
+      # still installs OS deps.
+      - name: Get Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./packages/typestyles/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium (with system deps)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: nick-fields/retry@v3
+        with:
+          max_attempts: 3
+          timeout_minutes: 15
+          command: vp exec --filter typestyles playwright install --with-deps chromium
+
+      - name: Install Chromium system deps (cached browser)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        uses: nick-fields/retry@v3
+        with:
+          max_attempts: 3
+          timeout_minutes: 15
+          command: vp exec --filter typestyles playwright install-deps chromium
+
       # Builds every package (publishing needs every dist), then check, then tests.
       - run: vp run ci
 
