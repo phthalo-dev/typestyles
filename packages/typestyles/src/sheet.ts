@@ -464,8 +464,17 @@ function ruleMatchesRemovedCss(rule: CSSRule, removedCss: ReadonlySet<string>): 
   return false;
 }
 
+/**
+ * `@media` / `@layer` / `@supports` / `@container` and similar. Under CSS Nesting a
+ * `CSSStyleRule` also has `cssRules` and `deleteRule`, so exclude style rules: their
+ * nested list is usually empty and must not mark the rule as an empty group to delete.
+ */
 function isGroupingRule(rule: CSSRule): rule is CSSGroupingRule {
-  return 'cssRules' in rule && typeof (rule as CSSGroupingRule).deleteRule === 'function';
+  return (
+    'cssRules' in rule &&
+    !('selectorText' in rule) &&
+    typeof (rule as CSSGroupingRule).deleteRule === 'function'
+  );
 }
 
 function removeMatchingCssomRules(

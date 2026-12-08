@@ -182,8 +182,10 @@
   },
   "devDependencies": {
     "@types/node": "^24.13.0",
+    "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "^25.0.0",
+    "playwright": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "vite-plus": "catalog:"
