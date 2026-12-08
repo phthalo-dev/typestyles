@@ -465,44 +465,57 @@ function ruleMatchesRemovedCss(rule: CSSRule, removedCss: ReadonlySet<string>): 
 }
 
 /**
- * `@media` / `@layer` / `@supports` / `@container` and similar. Under CSS Nesting a
- * `CSSStyleRule` also has `cssRules` and `deleteRule`, so exclude style rules: their
- * nested list is usually empty and must not mark the rule as an empty group to delete.
+ * At-rules whose children are ordinary rules that an invalidation may remove one by one.
+ * Matched by interface name, not `cssRules` / `deleteRule`: a nested `CSSStyleRule` and a
+ * `CSSKeyframesRule` have both, and neither is a group to descend into. By name, not
+ * `instanceof`, because jsdom exposes few of these constructors on `window`.
  */
+const GROUPING_RULE_TYPES: ReadonlySet<string> = new Set([
+  'CSSMediaRule',
+  'CSSSupportsRule',
+  'CSSLayerBlockRule',
+  'CSSContainerRule',
+  'CSSScopeRule',
+  'CSSStartingStyleRule',
+]);
+
 function isGroupingRule(rule: CSSRule): rule is CSSGroupingRule {
-  return (
-    'cssRules' in rule &&
-    !('selectorText' in rule) &&
-    typeof (rule as CSSGroupingRule).deleteRule === 'function'
-  );
+  return GROUPING_RULE_TYPES.has(rule.constructor.name);
 }
 
+/** Deletes the matching rules in `list`; returns whether it deleted any. */
 function removeMatchingCssomRules(
   list: CSSRuleList,
   owner: { deleteRule(index: number): void },
   removedCss: ReadonlySet<string>,
   prefixes: readonly string[],
   keys: readonly string[],
-): void {
+): boolean {
+  let removed = false;
   for (let i = list.length - 1; i >= 0; i--) {
     const rule = list[i];
     if (ruleMatchesRemovedCss(rule, removedCss)) {
       owner.deleteRule(i);
+      removed = true;
       continue;
     }
     if (isGroupingRule(rule)) {
-      removeMatchingCssomRules(rule.cssRules, rule, removedCss, prefixes, keys);
-      if (rule.cssRules.length === 0) owner.deleteRule(i);
+      // Delete a group only when this pass emptied it, never one that was already empty.
+      if (removeMatchingCssomRules(rule.cssRules, rule, removedCss, prefixes, keys)) {
+        removed = true;
+        if (rule.cssRules.length === 0) owner.deleteRule(i);
+      }
       continue;
     }
-    if (prefixes.some((prefix) => ruleMatchesPrefix(rule, prefix))) {
+    if (
+      prefixes.some((prefix) => ruleMatchesPrefix(rule, prefix)) ||
+      keys.some((key) => ruleMatchesKey(rule.cssText, key))
+    ) {
       owner.deleteRule(i);
-      continue;
-    }
-    if (keys.some((key) => ruleMatchesKey(rule.cssText, key))) {
-      owner.deleteRule(i);
+      removed = true;
     }
   }
+  return removed;
 }
 
 /**
@@ -942,18 +955,24 @@ function ruleMatchesComponentClassFamily(rule: CSSRule, blockPrefix: string): bo
 export function removeCssomRulesForExactThemeClass(className: string): void {
   if (!isBrowser) return;
 
-  const purge = (list: CSSRuleList, owner: { deleteRule(index: number): void }): void => {
+  const purge = (list: CSSRuleList, owner: { deleteRule(index: number): void }): boolean => {
+    let removed = false;
     for (let i = list.length - 1; i >= 0; i--) {
       const rule = list[i];
-      if (ruleMatchesComponentClassFamily(rule, className)) {
-        owner.deleteRule(i);
+      if (isGroupingRule(rule)) {
+        // Delete a group only when this pass emptied it, never one that was already empty.
+        if (purge(rule.cssRules, rule)) {
+          removed = true;
+          if (rule.cssRules.length === 0) owner.deleteRule(i);
+        }
         continue;
       }
-      if (isGroupingRule(rule)) {
-        purge(rule.cssRules, rule);
-        if (rule.cssRules.length === 0) owner.deleteRule(i);
+      if (ruleMatchesComponentClassFamily(rule, className)) {
+        owner.deleteRule(i);
+        removed = true;
       }
     }
+    return removed;
   };
 
   const sheet = styleElement?.sheet;
