@@ -1,7 +1,7 @@
 ---
 import { home } from '../styles';
 import DocsMarketingPage from '@var-ui/docs/DocsMarketingPage';
-import { defaultThemeClassName } from '@var-ui/core';
+import { docsThemeClassName } from '../theme';
 import KitSiteHead from '../components/KitSiteHead.astro';
 import { toKitTopNav } from '../lib/kitNav';
 import { getKitSearchItems } from '../lib/kitSearchItems';
@@ -157,7 +157,7 @@ const integrations = [
 
 <DocsMarketingPage
   title="typestyles - CSS-in-TypeScript"
-  themeClassName={defaultThemeClassName}
+  themeClassName={docsThemeClassName}
   topNav={topNav}
   searchItems={searchItems}
   brand={{ heading: 'typestyles', href: '/' }}
@@ -165,16 +165,7 @@ const integrations = [
 >
   {/* Without a `brand` slot the kit renders an empty brand link (TODO(var-ui#310): fixed upstream; drop once @var-ui/docs is bumped). */}
   <span slot="brand">typestyles</span>
-  <Fragment slot="head">
-    <KitSiteHead />
-    {/* Fraunces is the homepage's display face only; docs pages use the kit's fonts. */}
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..900&display=swap"
-    />
-  </Fragment>
+  <KitSiteHead slot="head" />
   <style is:inline set:html={emittedCss} data-home-demo-css></style>
 
   <div class={home.page} data-home-demo>

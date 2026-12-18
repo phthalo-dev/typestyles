@@ -1,7 +1,8 @@
 ---
 /**
  * `<head>` additions shared by every kit-shell page (`KitDocsLayout`, home, playground): meta
- * description, canonical URL, the markdown alternate, and the llms.txt / MCP discovery links. Fonts, favicon, theme and
+ * description, canonical URL, the markdown alternate, the llms.txt / MCP discovery links, and
+ * Fraunces (the docs theme's body and display face, see `src/theme.ts`). Favicon, theme class and
  * colour-mode bootstrap come from the kit.
  */
 type Props = {
@@ -26,3 +27,9 @@ const { description, canonicalUrl, markdownAlternateUrl } = Astro.props;
   title="MCP server discovery"
 />
 <link rel="service" href="/mcp" title="MCP server" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..900&display=swap"
+/>

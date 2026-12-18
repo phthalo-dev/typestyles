@@ -10,13 +10,9 @@ const calm = '@media (prefers-reduced-motion: reduce)';
 /** Fluid hero scale — tight on mobile, generous on desktop, never sub-readable. */
 const heroTitleSize = 'clamp(2.4rem, 4.6vw + 0.9rem, 4.25rem)';
 
-/** Editorial serif for the homepage headline and prose (loaded by the page; docs use the kit's fonts). */
-const serif =
-  '"Fraunces", "Iowan Old Style", "Apple Garamond", Baskerville, "Palatino Linotype", Palatino, Georgia, serif';
-
 /** Proportional reading face for prose; mono stays for code, labels, and UI chrome. */
 const prose = {
-  fontFamily: serif,
+  fontFamily: t.fontFamily.body,
   fontStyle: 'normal',
   fontWeight: t.fontWeight.normal,
   fontOpticalSizing: 'auto',
@@ -259,7 +255,7 @@ export const home = recipe({
         [narrow]: { display: 'contents' },
       },
       title: {
-        fontFamily: serif,
+        fontFamily: t.fontFamily.display,
         fontStyle: 'italic',
         fontSize: heroTitleSize,
         fontWeight: t.fontWeight.bold,
@@ -676,7 +672,7 @@ export const home = recipe({
         color: t.color.text.secondary,
       },
       sectionTitle: {
-        fontFamily: serif,
+        fontFamily: t.fontFamily.display,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(1.875rem, 2.4vw + 1rem, 2.875rem)',
@@ -857,7 +853,7 @@ export const home = recipe({
         alignContent: 'start',
       },
       ledgerFigure: {
-        fontFamily: serif,
+        fontFamily: t.fontFamily.display,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(3rem, 4vw + 1.5rem, 4.75rem)',
@@ -1163,7 +1159,7 @@ export const home = recipe({
         [narrow]: { paddingBlock: '72px' },
       },
       closingTitle: {
-        fontFamily: serif,
+        fontFamily: t.fontFamily.display,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(2.5rem, 5vw + 1rem, 5rem)',
@@ -1242,7 +1238,7 @@ export const home = recipe({
         color: t.color.text.secondary,
       },
       footerBrand: {
-        fontFamily: serif,
+        fontFamily: t.fontFamily.display,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: t.fontSize.lg,

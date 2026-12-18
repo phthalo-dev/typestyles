@@ -1,6 +1,5 @@
 import AstroTypestyles from '@typestyles/astro';
 import sitemap from '@astrojs/sitemap';
-import { defaultThemeClassName } from '@var-ui/core';
 import varDocs from '@var-ui/docs';
 import { defineConfig } from 'astro/config';
 import tsConfigPaths from 'vite-tsconfig-paths';
@@ -45,7 +44,8 @@ export default defineConfig({
       // (@examples/design-system) are not createDesignTheme() themes. The appearance menu shows
       // colour mode only. See "User-visible changes > Design styles" in
       // specs/varui-docs-site-issues.md.
-      theme: { defaultClassName: defaultThemeClassName },
+      // `docsTheme` in src/theme.ts (can't import TS here); theme.test.ts checks the name matches.
+      theme: { defaultClassName: 'theme-var-ui-typestyles' },
       typestyles: { entry: 'src/typestyles-entry.ts' },
       // No `routes`: guide routes are disabled below and there is no `docs` content collection
       // (pages load markdown through src/lib/docs.ts). The kit's default (`/docs` → `docs`) is all

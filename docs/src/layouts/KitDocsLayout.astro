@@ -5,7 +5,7 @@
  * (`PlaygroundLayout`). Page bodies are still rendered by each page (prose from `getDocBySlug`).
  */
 import DocsPage from '@var-ui/docs/DocsPage';
-import { defaultThemeClassName } from '@var-ui/core';
+import { docsThemeClassName } from '../theme';
 import CodeBlockCopy from '../components/CodeBlockCopy.astro';
 import KitSiteHead from '../components/KitSiteHead.astro';
 import type { DocHeading } from '../lib/docs';
@@ -42,7 +42,7 @@ const searchItems = await getKitSearchItems();
 
 <DocsPage
   title={title}
-  themeClassName={defaultThemeClassName}
+  themeClassName={docsThemeClassName}
   topNav={topNav}
   sidebarSections={sidebarSections}
   searchItems={searchItems}

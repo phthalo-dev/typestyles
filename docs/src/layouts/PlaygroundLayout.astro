@@ -11,7 +11,7 @@
  */
 import { ClientRouter } from 'astro:transitions';
 import { AppShell, Layout, LayoutContent, ThemeScript } from '@var-ui/astro';
-import { defaultThemeClassName } from '@var-ui/core';
+import { docsThemeClassName } from '../theme';
 import DocsFavicon from '@var-ui/docs/DocsFavicon';
 import DocsMobileMenu from '@var-ui/docs/DocsMobileMenu';
 import DocsTopBar from '@var-ui/docs/DocsTopBar';
@@ -33,13 +33,13 @@ const brand = { heading: 'typestyles', href: '/' };
 const currentPath = normalizeDocsPath(Astro.url.pathname);
 ---
 
-<html lang="en" class={defaultThemeClassName}>
+<html lang="en" class={docsThemeClassName}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <DocsFavicon />
-    <ThemeScript themeClass={defaultThemeClassName} />
+    <ThemeScript themeClass={docsThemeClassName} />
     <link rel="stylesheet" href={`${import.meta.env.BASE_URL}typestyles.css`} />
     <ClientRouter />
     <KitSiteHead />
