@@ -362,7 +362,9 @@ export const home = recipe({
       installCopy: {
         ...monoLabel,
         paddingInline: t.space[3],
-        border: 0,
+        borderTop: 0,
+        borderRight: 0,
+        borderBottom: 0,
         borderLeft: rule,
         background: 'transparent',
         color: t.color.text.secondary,
@@ -840,8 +842,7 @@ export const home = recipe({
         fontSize: t.fontSize.md,
         fontStyle: 'italic',
         color: t.color.text.secondary,
-        margin: 0,
-        marginTop: t.space[4],
+        margin: `${t.space[4]} 0 0`,
         maxWidth: '52rem',
       },
 

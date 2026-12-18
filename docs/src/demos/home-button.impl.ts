@@ -20,7 +20,7 @@ export const button = recipe({
   },
   styles: {
     base: {
-      font: 'inherit',
+      fontFamily: 'inherit',
       fontWeight: 600,
       color: color.accent,
       backgroundColor: 'transparent',
