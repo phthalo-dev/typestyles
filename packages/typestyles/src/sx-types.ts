@@ -157,14 +157,16 @@ type AfterLastNesting<S extends string> = S extends `${string}&${infer T}`
 /** Whether a selector item styles another element (mirrors `sxSubjectPseudo`); per item for a union. */
 type ItemChangesSubject<S extends string> = S extends string
   ? StripGroups<S> extends `${string}&${string}`
-    ? AfterLastNesting<StripGroups<S>> extends `${string}${' ' | '>' | '+' | '~'}${string}`
+    ? AfterLastNesting<StripGroups<S>> extends `${string}${' ' | '\t' | '\n' | '>' | '+' | '~'}${string}`
       ? true
       : false
-    : S extends `:${'root' | 'host'}${string}`
-      ? true
-      : S extends `:${string}` | `[${string}`
-        ? false
-        : true
+    : S extends `${string}&${string}`
+      ? true // `&` only inside a group (`:not(&)`, `.parent:has(&)`): another element
+      : S extends `:${'root' | 'host'}${string}`
+        ? true
+        : S extends `:${string}` | `[${string}`
+          ? false
+          : true
   : never;
 
 type ChangesSubject<K extends string> =

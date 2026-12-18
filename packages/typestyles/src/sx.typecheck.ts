@@ -153,6 +153,26 @@ sx({
   list: { '&:hover, & span': { color: 'red' } },
 });
 sx({
+  // @ts-expect-error — `&` inside `:not()` styles every other element
+  notSelf: { ':not(&)': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — `&` inside `:has()` styles an ancestor
+  hasSelf: { '.foo:has(&)': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — `&` only inside `:is()`, and the subject is `span`
+  isSelf: { ':is(&) span': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — `&` only inside `:where()`, and the subject is `x`
+  whereSelf: { ':where(&) > x': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a tab is a descendant combinator too
+  tab: { '&\tspan': { color: 'red' } },
+});
+sx({
   nestedOk: {
     // @ts-expect-error — nested under a condition, still another element
     '&:hover': { '& > span': { color: 'red' } },

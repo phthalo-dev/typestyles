@@ -72,12 +72,25 @@ function pseudoElements(compound: string): string {
   return out;
 }
 
+/** Index of `self` outside any `(…)` or `[…]` in `compound`, or -1. */
+function topLevelIndexOf(compound: string, self: string): number {
+  for (let i = 0; i < compound.length; i++) {
+    const ch = compound[i];
+    if (ch === '(' || ch === '[') i = closeGroup(compound, i);
+    else if (compound.startsWith(self, i)) return i;
+  }
+  return -1;
+}
+
 /**
  * For a nested selector resolved against `self` (the element's class): `null` when it
  * styles another element, otherwise its pseudo-element (`''` for the element itself).
+ * The element must sit at the top level of the last compound: in `:not(&)` or
+ * `.parent:has(&)` the subject is some other element.
  */
 export function sxSubjectPseudo(selector: string, self: string): string | null {
   const subject = subjectCompound(selector);
-  if (!subject.includes(self)) return null;
-  return pseudoElements(subject.slice(subject.indexOf(self) + self.length));
+  const at = topLevelIndexOf(subject, self);
+  if (at === -1) return null;
+  return pseudoElements(subject.slice(at + self.length));
 }

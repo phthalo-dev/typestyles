@@ -366,7 +366,12 @@ describe('sx()', () => {
       ':root',
       '&::before > span',
       '&:not(.a) span',
-      '&:hover, & span',
+      ':not(&)',
+      ':has(&)',
+      '.foo:has(&)',
+      ':is(&) span',
+      ':where(&) > x',
+      '&\tspan',
     ])('ignores `%s` and warns', (key) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { sx } = sxFor();

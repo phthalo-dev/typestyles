@@ -190,6 +190,16 @@ describe('sx() override cascade in Chromium', () => {
       expect(getComputedStyle(span).color).toBe(BLUE);
     });
 
+    it('`:not(&)` is ignored, so it never styles other elements', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const { n } = ts.sx({ n: { ':not(&)': { outlineStyle: 'solid' } } });
+      flushSync();
+      const other = mount('unrelated');
+      mount(mergeProps('', n).className);
+      expect(getComputedStyle(other).outlineStyle).toBe('none');
+    });
+
     it('a ::before margin shorthand never clears the element margin', () => {
       const ts = createTypeStyles({ scopeId: 'app' });
       const o = ts.sx({
