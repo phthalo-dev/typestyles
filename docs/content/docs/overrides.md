@@ -10,13 +10,22 @@ A component's styles and a call site's overrides can set the same property. With
 `sx()` is a member of `createTypeStyles`. Call it at module scope with a record of named style objects. It uses the same style-object syntax as `style()` (nested selectors, at-rules, responsive and colour-mode objects) and returns a handle per name.
 
 ```ts
-import { createTypeStyles, mergeProps } from 'typestyles';
+import { createTypeStyles, mergeProps, variant } from 'typestyles';
 
 const { recipe, sx } = createTypeStyles({ scopeId: 'app' });
 
 const button = recipe({
   name: 'button',
-  styles: { base: { padding: 12, marginBlock: 8, color: 'white' } },
+  variants: { intent: variant.enum(['primary', 'ghost'], { default: 'primary' }) },
+  styles: {
+    base: { padding: 12, marginBlock: 8, color: 'white' },
+    variants: {
+      intent: {
+        primary: { backgroundColor: 'royalblue' },
+        ghost: { backgroundColor: 'transparent' },
+      },
+    },
+  },
 });
 
 const local = sx({
@@ -116,15 +125,15 @@ type ButtonProps = {
   sx?: Styles<{ marginBlock?: 0 | 8 | 16; color?: string }>;
 };
 
-function Button({ intent, sx }: ButtonProps) {
-  return <button {...mergeProps(button({ intent }), sx)} />;
+function Button({ intent, sx: overrides }: ButtonProps) {
+  return <button {...mergeProps(button({ intent }), overrides)} />;
 }
 
-const local = sx({ flush: { marginBlock: 0 }, huge: { marginBlock: 64 } });
+const more = sx({ huge: { marginBlock: 64 } });
 
 <Button sx={local.flush} />; // OK
 <Button sx={[local.flush, isActive && local.emphasis]} />; // arrays and falsy values are fine
-<Button sx={local.huge} />; // type error: 64 is not an allowed value
+<Button sx={more.huge} />; // type error: 64 is not an allowed value
 ```
 
 A value set under a condition counts toward the same property, so `'&:hover': { color }` is checked against `color`.
