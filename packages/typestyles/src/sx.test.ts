@@ -230,6 +230,16 @@ describe('sx()', () => {
     expect(top[0]).toContain(classOf(a, 'borderTopColor'));
   });
 
+  it('dedupes conditions by emitted selector, so `&` replaces the base', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sx } = sxFor();
+    const { a } = sx({ a: { color: 'red', '&': { color: 'blue' } } });
+    const rules = cssRules().filter((r) => r.includes(classOf(a, 'color')));
+    expect(rules).toHaveLength(1);
+    expect(at(rules, 0)).toContain('color: blue;');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('does not share a conditional class with an unconditional one', () => {
     const { sx } = sxFor();
     const { a, b } = sx({

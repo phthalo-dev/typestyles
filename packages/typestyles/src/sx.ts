@@ -24,8 +24,12 @@ type SxDeclaration = {
   value: string | number;
 };
 
+/** Stand-in for the class while keying: the class is only known once every declaration is in. */
+const SELF = '.__sx__';
+
+/** Same key iff the declarations emit to the same at-rules and selector (`&` is the base). */
 function conditionKey(decl: Pick<SxDeclaration, 'atRules' | 'nested'>): string {
-  return `${decl.atRules.join('\0')}\u0001${decl.nested.join('\0')}`;
+  return `${decl.atRules.join('\0')}\u0001${resolveSelectorChain(SELF, decl.nested)}`;
 }
 
 function pushDeclaration(
