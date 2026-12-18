@@ -402,6 +402,8 @@ export default function typestylesPlugin(options: TypestylesPluginOptions = {}):
       const fileName = stableDevCssFileName(extract?.fileName);
 
       const invalidateDevExtract = (): void => {
+        // `extractOnce` memoizes the run; drop it too or `/typestyles.css` never changes in dev.
+        extraction = null;
         devExtractCss = null;
         devExtractMap = null;
         devExtractInFlight = null;
