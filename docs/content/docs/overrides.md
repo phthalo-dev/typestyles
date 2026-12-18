@@ -84,14 +84,14 @@ mergeProps(base, pad.top, pad.all); // padding 16 everywhere (the later shorthan
 
 Specificity follows shorthand depth, so a more specific property always beats a broader one that survives the merge:
 
-| Tier | Properties                                                                                        | `:not(#\#)` repeats |
-| ---- | ------------------------------------------------------------------------------------------------- | ------------------- |
-| 1    | Physical shorthands of shorthands: `border`, `margin`, `padding`, `inset`, `font`, `background`   | 1                   |
-| 2    | Physical shorthands of longhands: `borderTop`, `borderColor`, `gap`                               | 2                   |
-| 3    | Physical longhands, and any property not in the table                                             | 3                   |
-| 4    | Logical shorthands of shorthands: `borderBlock`, `borderInline`                                   | 4                   |
-| 5    | Logical shorthands of longhands: `marginBlock`, `paddingInline`, `insetBlock`, `borderBlockStart` | 5                   |
-| 6    | Logical longhands: `marginBlockStart`, `borderInlineEndColor`                                     | 6                   |
+| Tier | Properties                                                                                                                       | `:not(#\#)` repeats |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 1    | Physical shorthands of shorthands: `border`, `margin`, `padding`, `inset`, `font`, `background`                                  | 1                   |
+| 2    | Physical shorthands of longhands: `borderTop`, `borderColor`, `gap`                                                              | 2                   |
+| 3    | Physical longhands, and any other physical property                                                                              | 3                   |
+| 4    | Logical shorthands of shorthands: `borderBlock`, `borderInline`                                                                  | 4                   |
+| 5    | Logical shorthands of longhands: `marginBlock`, `paddingInline`, `insetBlock`, `borderBlockStart`                                | 5                   |
+| 6    | Logical longhands: `marginBlockStart`, `borderInlineEndColor`, and other logical properties such as `blockSize` and `inlineSize` | 6                   |
 
 A conditional (at-rule) rule repeats the class one more time than the unconditioned rule for the same property.
 
