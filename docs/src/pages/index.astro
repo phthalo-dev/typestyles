@@ -3,6 +3,7 @@ import { home } from '../styles';
 import DocsMarketingPage from '@var-ui/docs/DocsMarketingPage';
 import { docsThemeClassName } from '../theme';
 import KitSiteHead from '../components/KitSiteHead.astro';
+import Wordmark from '../components/Wordmark.astro';
 import { toKitTopNav } from '../lib/kitNav';
 import { getKitSearchItems } from '../lib/kitSearchItems';
 import { collectDemoCss } from '../lib/collectDemoCss';
@@ -163,8 +164,7 @@ const integrations = [
   brand={{ heading: 'typestyles', href: '/' }}
   bleed
 >
-  {/* Without a `brand` slot the kit renders an empty brand link (TODO(var-ui#310): fixed upstream; drop once @var-ui/docs is bumped). */}
-  <span slot="brand">typestyles</span>
+    <Wordmark slot="brand" />
   <KitSiteHead slot="head" />
   <style is:inline set:html={emittedCss} data-home-demo-css></style>
 

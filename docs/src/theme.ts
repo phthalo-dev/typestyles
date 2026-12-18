@@ -1,4 +1,9 @@
-import { createDesignTheme, mergeThemeOverrides, tokenValues } from '@var-ui/core';
+import {
+  createDesignTheme,
+  designTokens as t,
+  mergeThemeOverrides,
+  tokenValues,
+} from '@var-ui/core';
 
 /**
  * typestyles.dev on VarUI: the homepage's print look applied to the whole kit. Warm paper and
@@ -83,9 +88,51 @@ const patch = {
   fontFamily: { body: serif, display: serif },
 };
 
+/** Ink-tinted fill shared with the homepage's inline code: visible on paper and the dark field. */
+const inkTint = (pct: number) =>
+  `color-mix(in oklch, ${t.color.text.primary} ${pct}%, transparent)`;
+
 export const docsTheme = createDesignTheme({
   name: 'typestyles',
   tokens: mergeThemeOverrides(tokenValues, patch),
+  components: {
+    /**
+     * Header search trigger: the kit's `command` look is a sand field with a pale border around a
+     * black-bordered key cap. Here it is a surface field on the same ink hairline as the rest of the
+     * bar, a mono prompt like the homepage's labels, and a quiet tinted `⌘K` chip.
+     */
+    'search-input': {
+      styles: {
+        variants: {
+          variant: {
+            command: {
+              root: {
+                backgroundColor: t.color.background.surface,
+                borderColor: t.color.border.default,
+                transition: 'box-shadow 120ms ease, background-color 120ms ease',
+                '&:hover': {
+                  borderColor: t.color.border.default,
+                  boxShadow: t.shadow.sm,
+                },
+              },
+              triggerLabel: {
+                fontFamily: t.fontFamily.mono,
+                fontSize: '0.8125rem',
+                letterSpacing: '0.01em',
+              },
+              shortcut: {
+                '& kbd': {
+                  borderColor: 'transparent',
+                  backgroundColor: inkTint(8),
+                  color: t.color.text.secondary,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
 });
 
 export const docsThemeClassName = docsTheme.className;
