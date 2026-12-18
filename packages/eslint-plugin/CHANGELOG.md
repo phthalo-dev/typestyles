@@ -1,5 +1,13 @@
 # @typestyles/eslint-plugin
 
+## 0.6.0
+
+### Minor Changes
+
+- [#405](https://github.com/phthalo-dev/typestyles/pull/405) [`42d6401`](https://github.com/phthalo-dev/typestyles/commit/42d6401ac99f978a21abdb929cf047cfa353676a) Thanks [@dbanksdesign](https://github.com/dbanksdesign)! - Add the `no-reach-in-selectors` rule and an `app` preset (`recommended` plus `no-reach-in-selectors`) for large apps ([#401](https://github.com/phthalo-dev/typestyles/issues/401)). The rule reports nested selectors whose subject is not `&`, such as `& .title`, `& > *` or a bare `.title`. Conditions on other elements stay allowed: `.dark &`, `.toggle:checked ~ &`, `&:has(> img)`.
+  
+  Style-object rules now also check `recipe({ name, styles })`, `override({ styles })` and compound-variant `style` objects. They previously only read the legacy positional `recipe('name', config)` form, so `no-shorthand-longhand-conflict` may report conflicts in recipes that it used to skip.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @typestyles/astro
 
+## 0.3.18
+
+### Patch Changes
+
+- Updated dependencies [[`d72b291`](https://github.com/phthalo-dev/typestyles/commit/d72b291b02bae3845e1c2d74482b68f1d2aa79b3)]:
+  - @typestyles/vite@0.9.2
+
 ## 0.3.17
 
 ### Patch Changes
