@@ -35,6 +35,23 @@ function at<T>(list: readonly T[], index: number): T {
   return value;
 }
 
+/** Top-level blocks of a stylesheet (`@layer x { ... }` is one block). */
+function topLevelBlocks(css: string): string[] {
+  const blocks: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}' && --depth === 0) {
+      blocks.push(css.slice(start, i + 1).trim());
+      start = i + 1;
+    } else if (css[i] === ';' && depth === 0) {
+      start = i + 1;
+    }
+  }
+  return blocks;
+}
+
 function countBumps(text: string): number {
   return text.split(BUMP).length - 1;
 }
@@ -190,6 +207,12 @@ describe('sx()', () => {
     expect(at(sxRules, 0).startsWith(`.${cls}`)).toBe(true);
     // Control: the style() rule in the same instance is layered.
     expect(raw.find((r) => r.includes('.app-card'))).toMatch(/^@layer components \{/);
+    // Consolidated output too: the sx rule is its own top-level block, not inside `@layer`.
+    const blocks = topLevelBlocks(getRegisteredCss());
+    const sxBlocks = blocks.filter((b) => b.includes(cls));
+    expect(sxBlocks).toHaveLength(1);
+    expect(at(sxBlocks, 0).startsWith(`.${cls}`)).toBe(true);
+    expect(blocks.find((b) => b.includes('.app-card'))).toMatch(/^@layer components \{/);
   });
 
   it('shares classes and rules between identical entries', () => {

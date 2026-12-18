@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { userEvent } from 'vite-plus/test/browser/context';
 import { createTypeStyles } from './create-type-styles';
 import { combine, mergeProps } from './binding';
 import { registeredNamespaces, resetEmittedClassNameTracking } from './registry';
@@ -100,6 +101,23 @@ describe('sx() override cascade in Chromium', () => {
     });
     expect(cs(combine(side, color).className).borderInlineStartColor).toBe(BLUE);
     expect(cs(combine(color, side).className).borderInlineStartColor).toBe(RED);
+  });
+
+  it('a :hover override beats the base :hover colour', async () => {
+    const ts = createTypeStyles({ scopeId: 'app', layers: LAYERS });
+    const link = ts.style('link', { color: 'black', '&:hover': { color: 'red' } });
+    const { o } = ts.sx({ o: { '&:hover': { color: 'green' } } });
+    flushSync();
+    const plain = mount(link);
+    const overridden = mount(mergeProps(link, o).className);
+    // Playwright only hovers visible elements.
+    plain.textContent = 'plain';
+    overridden.textContent = 'overridden';
+    expect(getComputedStyle(overridden).color).toBe('rgb(0, 0, 0)');
+    await userEvent.hover(plain);
+    expect(getComputedStyle(plain).color).toBe(RED);
+    await userEvent.hover(overridden);
+    expect(getComputedStyle(overridden).color).toBe(GREEN);
   });
 
   it('responsive values apply at the breakpoint', () => {
