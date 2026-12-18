@@ -1,6 +1,7 @@
 import { noDefaultScopeInPackage } from './rules/no-default-scope-in-package';
 import { noDuplicateNamespace } from './rules/no-duplicate-namespace';
 import { noInvalidUnitlessValue } from './rules/no-invalid-unitless-value';
+import { noReachInSelectors } from './rules/no-reach-in-selectors';
 import { noRemovedPublicClassname } from './rules/no-removed-public-classname';
 import { noShorthandLonghandConflict } from './rules/no-shorthand-longhand-conflict';
 
@@ -10,6 +11,7 @@ export const rules = {
   'no-invalid-unitless-value': noInvalidUnitlessValue,
   'no-duplicate-namespace': noDuplicateNamespace,
   'no-removed-public-classname': noRemovedPublicClassname,
+  'no-reach-in-selectors': noReachInSelectors,
 };
 
 export {
@@ -18,6 +20,7 @@ export {
   noInvalidUnitlessValue,
   noDuplicateNamespace,
   noRemovedPublicClassname,
+  noReachInSelectors,
 };
 
 const plugin = {
@@ -50,6 +53,21 @@ export const configs = {
       '@typestyles/no-invalid-unitless-value': 'error',
       '@typestyles/no-duplicate-namespace': 'error',
       '@typestyles/no-default-scope-in-package': 'error',
+    },
+  },
+  /**
+   * Preset for large applications — `recommended` plus `no-reach-in-selectors`, so every
+   * element's styles come only from its own classes.
+   */
+  app: {
+    plugins: {
+      '@typestyles': plugin,
+    },
+    rules: {
+      '@typestyles/no-shorthand-longhand-conflict': 'error',
+      '@typestyles/no-invalid-unitless-value': 'error',
+      '@typestyles/no-duplicate-namespace': 'error',
+      '@typestyles/no-reach-in-selectors': 'error',
     },
   },
 };

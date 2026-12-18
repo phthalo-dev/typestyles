@@ -77,7 +77,7 @@ export function visitStyleObjectLiterals(
         for (const cvProp of element.properties) {
           if (cvProp.type !== 'Property') continue;
           const cvKey = getStaticPropertyKey(cvProp);
-          if (cvKey === 'css' && cvProp.value.type === 'ObjectExpression') {
+          if ((cvKey === 'style' || cvKey === 'css') && cvProp.value.type === 'ObjectExpression') {
             visitStyleObjectLiterals(cvProp.value, onStyleObject);
           }
         }

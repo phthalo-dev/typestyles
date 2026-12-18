@@ -24,7 +24,13 @@ import { configs as typestylesConfigs } from '@typestyles/eslint-plugin';
 export default tseslint.config(...tseslint.configs.recommended, typestylesConfigs.recommended);
 ```
 
-The `recommended` preset enables all three rules as errors.
+The `recommended` preset enables `no-shorthand-longhand-conflict`, `no-invalid-unitless-value` and `no-duplicate-namespace` as errors.
+
+| Preset        | Adds to `recommended`                                                                    | Use for                           |
+| ------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
+| `recommended` | —                                                                                        | Any TypeStyles project            |
+| `package`     | `no-default-scope-in-package` ([guide](https://typestyles.dev/docs/publishing-packages)) | Publishable packages              |
+| `app`         | [`no-reach-in-selectors`](#typestylesno-reach-in-selectors)                              | Large apps with many contributors |
 
 ## Rules
 
@@ -75,6 +81,40 @@ recipe({ name: 'button', styles: { base: { … } } });
 Tracks `recipe`, `style`, `hash`, `tokens.create`, `tokens.createTheme`, `keyframes.create`, and `global.rule` / `global.fontFace` (and legacy `styles.component`, `styles.class`, `global.style` where used). Reports duplicates within a file and across files in the same ESLint run.
 
 > Bundler plugins (`@typestyles/vite`, etc.) also fail the build on duplicate `recipe` / `style` namespaces. ESLint catches the issue earlier in the editor.
+
+### `@typestyles/no-reach-in-selectors`
+
+Disallows nested selectors that style an element other than the one carrying the class. In the `app` preset.
+
+```ts
+// ❌ these style children or siblings, which another file owns
+style('card', {
+  '& .title': { fontWeight: 600 },
+  '& > *': { margin: 0 },
+  '&:hover .icon': { color: 'red' },
+  '.title': { fontWeight: 600 }, // a bare class nests as a descendant
+});
+
+// ✅ `&` is still the subject; conditions on other elements are fine
+style('card', {
+  '&:hover': { color: 'red' },
+  '&[aria-expanded="true"]': { opacity: 1 },
+  '.dark &': { color: 'white' }, // ancestor
+  '.toggle:checked ~ &': { display: 'block' }, // earlier sibling
+  '&:has(> img)': { paddingTop: 0 }, // descendant
+  '@media (width >= 768px)': { padding: 16 },
+});
+```
+
+The check follows how TypeStyles nests keys: an item with `&` substitutes the parent, `[attr]` and `:pseudo` attach to it, and anything else becomes a descendant. A selector list is checked item by item.
+
+Applies to `style`, `recipe` (base, variants, compound variants, slots), `hash`, `override`, and nested at-rules. `global.*` calls are skipped. Computed keys from helpers (`[has('img')]`) can't be read statically and are skipped, but keys nested inside them are checked. Template-literal keys are checked when they contain `&`.
+
+**Option** `allow`: regular expressions for selector items to permit, for example prose containers that style arbitrary children:
+
+```js
+'@typestyles/no-reach-in-selectors': ['error', { allow: ['^& > (p|ul|ol)$'] }],
+```
 
 ### `@typestyles/no-removed-public-classname` (opt-in)
 
