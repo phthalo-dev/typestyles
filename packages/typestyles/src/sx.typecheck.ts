@@ -206,11 +206,15 @@ const legacyHoverOk: Styles<{ '::before'?: { color?: string } }> = legacyAfterCl
 const legacyNotOk: Styles<{ '::first-letter'?: { color?: string } }> = legacyAfterClass.not;
 // @ts-expect-error — `:hover:before` is `::before`, not `::after`
 const legacyWrong: Styles<{ '::after'?: { color?: string } }> = legacyAfterClass.hover;
+// Vendor placeholder pseudo-elements are recorded as `::placeholder`, as `sx()` keys them.
+const vendorPlaceholder = sx({ a: { '&::-webkit-input-placeholder': { color: 'red' } } });
+const vendorPlaceholderOk: Styles<{ '::placeholder'?: { color?: string } }> = vendorPlaceholder.a;
 // A comma inside a group does not split the list, so only `::before` is recorded.
 const groupedPseudo = sx({ a: { '&:is(.a, .b)::before': { color: 'red' } } });
 const groupedPseudoOk: Styles<{ '::before'?: { color?: string } }> = groupedPseudo.a;
 
 export {
+  vendorPlaceholderOk,
   legacyHoverOk,
   legacyNotOk,
   legacyWrong,

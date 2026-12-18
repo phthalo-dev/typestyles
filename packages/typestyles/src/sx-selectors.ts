@@ -11,6 +11,15 @@
 /** Pseudo-elements CSS also accepts with one colon. */
 const LEGACY_PSEUDO_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter']);
 
+/**
+ * Vendor names of a standard pseudo-element. They key as the standard one, so they merge
+ * with it, but the selector is emitted as written.
+ */
+const PSEUDO_ELEMENT_ALIASES: Readonly<Record<string, string>> = {
+  '-webkit-input-placeholder': 'placeholder',
+  '-moz-placeholder': 'placeholder',
+};
+
 const COMBINATOR_RE = /[\s>+~]/;
 const IDENT_RE = /[\w-]/;
 
@@ -66,7 +75,12 @@ function pseudoElements(compound: string): string {
       args = compound.slice(end, close + 1);
       end = close + 1;
     }
-    if (element || LEGACY_PSEUDO_ELEMENTS.has(name)) out += `::${name}${args}`;
+    if (element || LEGACY_PSEUDO_ELEMENTS.has(name)) {
+      const standard = Object.prototype.hasOwnProperty.call(PSEUDO_ELEMENT_ALIASES, name)
+        ? PSEUDO_ELEMENT_ALIASES[name]
+        : name;
+      out += `::${standard}${args}`;
+    }
     i = end - 1;
   }
   return out;

@@ -196,6 +196,14 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(combine(maskImage, webkitMask))).toEqual([webkitMask.mask]);
   });
 
+  it('folds a vendor placeholder with ::placeholder', () => {
+    const { sx } = setup();
+    const webkit = sx({ '&::-webkit-input-placeholder': { color: 'blue' } });
+    const std = sx({ '&::placeholder': { color: 'red' } });
+    expect(classes(combine(webkit, std))).toEqual([std['::placeholder|color']]);
+    expect(classes(combine(std, webkit))).toEqual([webkit['::placeholder|color']]);
+  });
+
   it('mergeProps mixes strings, falsy values and handles', () => {
     const { sx } = setup();
     const h = sx({ color: 'red' });

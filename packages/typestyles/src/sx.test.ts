@@ -337,6 +337,30 @@ describe('sx()', () => {
       ]);
     });
 
+    it.each(['::-webkit-input-placeholder', '::-moz-placeholder'])(
+      'keys `%s` as ::placeholder but emits it as written',
+      (pseudo) => {
+        const { sx } = sxFor();
+        const { a } = sx({ a: { [`&${pseudo}`]: { color: 'red' } } });
+        expect(Object.keys(a)).toEqual(['::placeholder|color']);
+        expect(getRegisteredCss()).toContain(
+          `.${classOf(a, '::placeholder|color')}${BUMP.repeat(3)}${pseudo} { color: red; }`,
+        );
+      },
+    );
+
+    it('keeps a vendor placeholder fallback and ::placeholder together under one key', () => {
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: { '&::-webkit-input-placeholder': { color: 'red' }, '&::placeholder': { color: 'red' } },
+      });
+      expect(Object.keys(a)).toEqual(['::placeholder|color']);
+      const rules = cssRules();
+      expect(rules).toHaveLength(2);
+      expect(at(rules, 0)).toContain('::-webkit-input-placeholder { color: red; }');
+      expect(at(rules, 1)).toContain('::placeholder { color: red; }');
+    });
+
     it('null covered longhands under the same pseudo-element only', () => {
       const { sx } = sxFor();
       const { a } = sx({ a: { '&::before': { margin: 4 } } });

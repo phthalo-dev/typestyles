@@ -154,6 +154,8 @@ Some properties have a second name. `sx()` keys them by the standard name, so th
 
 `-webkit-mask*` stays prefixed in the CSS, because unprefixed `mask` needs Chromium 120 or later and `-webkit-mask-composite` takes different values. A prefixed fallback and the standard property can sit in the same entry (`{ WebkitMaskImage: x, maskImage: x }`); both are emitted.
 
+Pseudo-elements work the same way: `&::-webkit-input-placeholder` and `&::-moz-placeholder` merge under `::placeholder` (allowlist key `'::placeholder'`) but are emitted as written.
+
 `pageBreakBefore`, `pageBreakAfter` and `pageBreakInside` are not rewritten, because `break-*` takes different values. They keep their own key, so they don't merge with `breakBefore` and the rest, and `sx()` logs a dev warning. Other vendor-prefixed properties are kept as written.
 
 Allowlists use the standard name too: a `wordWrap` handle fits `Styles<{ overflowWrap?: … }>`.

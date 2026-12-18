@@ -149,7 +149,12 @@ type TakeIdent<S extends string, Acc extends string = ''> = S extends `${infer C
 /** `name` or `name(args)` at the start of `S`, after a `::`. */
 type PseudoName<S extends string> = S extends `${TakeIdent<S>}(${infer Args})${string}`
   ? `${TakeIdent<S>}(${Args})`
-  : TakeIdent<S>;
+  : StandardPseudo<TakeIdent<S>>;
+
+/** Vendor pseudo-elements keyed as the standard one; mirrors `sx-selectors.ts`. */
+type StandardPseudo<N extends string> = N extends '-webkit-input-placeholder' | '-moz-placeholder'
+  ? 'placeholder'
+  : N;
 
 type LegacyPseudoElement = 'before' | 'after' | 'first-line' | 'first-letter';
 

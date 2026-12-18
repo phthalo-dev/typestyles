@@ -251,6 +251,22 @@ describe('sx() override cascade in Chromium', () => {
       expect(cs(mergeProps('', early.rowGap, late.gridRowGap).className).rowGap).toBe('9px');
     });
 
+    it('::-webkit-input-placeholder and ::placeholder are last-wins in either order', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const early = ts.sx({ webkit: { '&::-webkit-input-placeholder': { color: 'blue' } } });
+      const late = ts.sx({ std: { '&::placeholder': { color: 'red' } } });
+      flushSync();
+      const input = (className: string) => {
+        const el = document.createElement('input');
+        el.placeholder = 'x';
+        el.className = className;
+        document.body.append(el);
+        return getComputedStyle(el, '::placeholder').color;
+      };
+      expect(input(mergeProps('', late.std, early.webkit).className)).toBe(BLUE);
+      expect(input(mergeProps('', early.webkit, late.std).className)).toBe(RED);
+    });
+
     it('a later maskImage beats an earlier WebkitMask', () => {
       const ts = createTypeStyles({ scopeId: 'app' });
       const early = ts.sx({ image: { maskImage: 'linear-gradient(red, red)' } });
