@@ -76,10 +76,30 @@ type Trim<S extends string> = S extends ` ${infer R}`
     ? Trim<R>
     : S;
 
-/** Items of a selector list. Commas inside `:is(…)` split too; harmless for the checks below. */
-type ListItems<S extends string> = S extends `${infer A},${infer B}`
-  ? Trim<A> | ListItems<B>
-  : Trim<S>;
+type GroupOpen = '(' | '[';
+type GroupClose = ')' | ']';
+type Pop<D extends 0[]> = D extends [0, ...infer T extends 0[]] ? T : [];
+
+/**
+ * Items of a selector list, split on top-level commas only (`&:is(.a, .b)` is one item).
+ * Tail-recursive: `D` is the group depth, `Out` the items so far.
+ */
+type ListItems<
+  S extends string,
+  D extends 0[] = [],
+  Cur extends string = '',
+  Out extends string = never,
+> = S extends `${infer C}${infer R}`
+  ? C extends ','
+    ? D extends []
+      ? ListItems<R, D, '', Out | Trim<Cur>>
+      : ListItems<R, D, `${Cur}${C}`, Out>
+    : C extends GroupOpen
+      ? ListItems<R, [...D, 0], `${Cur}${C}`, Out>
+      : C extends GroupClose
+        ? ListItems<R, Pop<D>, `${Cur}${C}`, Out>
+        : ListItems<R, D, `${Cur}${C}`, Out>
+  : Out | Trim<Cur>;
 
 type IdentChar =
   | 'a'
@@ -142,12 +162,26 @@ type ItemPseudo<S extends string> = S extends `${string}::${infer Rest}`
       ? `::${L}`
       : '';
 
-/** Drop `(…)` and `[…]` groups (to the first closing character), so combinators inside them are ignored. */
-type StripGroups<S extends string> = S extends `${infer A}(${string})${infer B}`
-  ? `${StripGroups<A>}${StripGroups<B>}`
-  : S extends `${infer A}[${string}]${infer B}`
-    ? `${A}${StripGroups<B>}`
-    : S;
+/**
+ * Empty every top-level `(…)` / `[…]` group, nested groups included, so combinators and `&`
+ * inside them are ignored; a group that held an `&` becomes `(^)`. Tail-recursive.
+ */
+type StripGroups<
+  S extends string,
+  D extends 0[] = [],
+  Acc extends string = '',
+  Amp extends string = '',
+> = S extends `${infer C}${infer R}`
+  ? D extends []
+    ? StripGroups<R, C extends GroupOpen ? [0] : [], `${Acc}${C}`, ''>
+    : C extends GroupOpen
+      ? StripGroups<R, [...D, 0], Acc, Amp>
+      : C extends GroupClose
+        ? D extends [0]
+          ? StripGroups<R, [], `${Acc}${Amp}${C}`, ''>
+          : StripGroups<R, Pop<D>, Acc, Amp>
+        : StripGroups<R, D, Acc, C extends '&' ? '^' : Amp>
+  : `${Acc}${Amp}`;
 
 /** What follows the last `&`. */
 type AfterLastNesting<S extends string> = S extends `${string}&${infer T}`
@@ -157,10 +191,12 @@ type AfterLastNesting<S extends string> = S extends `${string}&${infer T}`
 /** Whether a selector item styles another element (mirrors `sxSubjectPseudo`); per item for a union. */
 type ItemChangesSubject<S extends string> = S extends string
   ? StripGroups<S> extends `${string}&${string}`
-    ? AfterLastNesting<StripGroups<S>> extends `${string}${' ' | '\t' | '\n' | '>' | '+' | '~'}${string}`
+    ? AfterLastNesting<
+        StripGroups<S>
+      > extends `${string}${' ' | '\t' | '\n' | '>' | '+' | '~'}${string}`
       ? true
       : false
-    : S extends `${string}&${string}`
+    : StripGroups<S> extends `${string}^${string}`
       ? true // `&` only inside a group (`:not(&)`, `.parent:has(&)`): another element
       : S extends `:${'root' | 'host'}${string}`
         ? true

@@ -191,9 +191,18 @@ sx({
   bare: { ':hover': { color: 'red' } },
   media: { '@media (min-width: 40em)': { '&:hover': { color: 'red' } } },
   pseudoList: { '&::before, &::after': { content: '""' } },
+  notList: { '&:not(.a, .b)': { color: 'red' } },
+  isList: { '&:is(.a, .b)': { color: 'red' } },
+  whereList: { '&:where(.x, .y):hover': { color: 'red' } },
+  nestedGroups: { '&:has(:is(.a, .b) > img)': { color: 'red' } },
+  attrComma: { '&[data-x="a, b"]': { color: 'red' } },
 });
+// A comma inside a group does not split the list, so only `::before` is recorded.
+const groupedPseudo = sx({ a: { '&:is(.a, .b)::before': { color: 'red' } } });
+const groupedPseudoOk: Styles<{ '::before'?: { color?: string } }> = groupedPseudo.a;
 
 export {
+  groupedPseudoOk,
   aliasOk,
   aliasBlocked,
   aliasAsWritten,
