@@ -16,8 +16,8 @@ type AcceptSlots<P> = { [K in keyof P]-?: (value: P[K]) => void };
  * An `sx()` handle: the runtime class map plus a phantom record `P` of each property it
  * sets and the literal values it sets it to.
  *
- * `SxHandle` with no argument (or an empty `P`) is any handle: it fits `Styles` and
- * `StylesWithout`, but not a narrowed `Styles<Allowed>`, since its properties are unknown.
+ * `SxHandle` with no argument (or an empty `P`) is any handle: it fits `Styles`, but not a
+ * narrowed `Styles<Allowed>` or `StylesWithout<Disallowed>`, since its properties are unknown.
  */
 export type SxHandle<P extends object = object> = [keyof P] extends [never]
   ? SxHandleRuntime & {

@@ -56,6 +56,8 @@ const typed: SxHandle<{ marginBlock: 0 }> = s.flush;
 const untyped: SxHandle = s.red;
 // @ts-expect-error — a handle of unknown properties does not fit a narrowed prop
 const untypedNarrow: Styles<{ marginBlock?: 0 | 8 | 16 }> = untyped;
+// @ts-expect-error — a handle of unknown properties might set the blocked `color`
+const untypedWithout: StylesWithout<{ color: unknown }> = untyped;
 // @ts-expect-error — the recorded value is `0`, not `8`
 const wrongTyped: SxHandle<{ marginBlock: 8 }> = s.flush;
 
@@ -88,5 +90,6 @@ export {
   typed,
   wrongTyped,
   untypedNarrow,
+  untypedWithout,
   forwarded,
 };

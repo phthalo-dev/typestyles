@@ -48,8 +48,8 @@ Override rules are always emitted **unlayered**, even when the instance has `lay
 Overrides also get an ID-level specificity bump: each rule's class is followed by `:not(#\#)` repeated a number of times. That makes an override beat an unlayered component selector too, as long as that selector has no IDs. So with or without `layers`, and whether the override module loads before or after the component, the override wins.
 
 ```css
-/* .app-sx-a1b2 { padding-top: 0 } becomes */
-.app-sx-a1b2:not(#\#):not(#\#):not(#\#) {
+/* .ts-sx-a1b2 { padding-top: 0 } becomes */
+.ts-sx-a1b2:not(#\#):not(#\#):not(#\#) {
   padding-top: 0;
 }
 ```
@@ -97,7 +97,7 @@ A conditional (at-rule) rule repeats the class one more time than the unconditio
 
 Physical shorthands cover physical longhands only: `padding` does not clear `paddingBlock`.
 
-### `borderColor`, `borderWidth`, `borderStyle`
+### `borderColor`, `borderWidth`, `borderStyle` and their logical twins
 
 These overlap the per-side shorthands (`borderTop`, …) without either covering the other. `sx()` splits them into per-side longhands when it is called, with the same one-to-four-value rule as `margin`:
 
@@ -105,9 +105,17 @@ These overlap the per-side shorthands (`borderTop`, …) without either covering
 sx({ a: { borderColor: 'red blue' } }); // borderTopColor/BottomColor red, Left/Right blue
 ```
 
+The logical triads (`borderBlockColor`, `borderInlineWidth`, …) overlap `borderBlockStart`, `borderInlineEnd` and the rest in the same way. They take one or two values, start then end:
+
+```ts
+sx({ a: { borderInlineColor: 'red blue' } }); // borderInlineStartColor red, borderInlineEndColor blue
+```
+
 After the split, a later `borderTop` clears the earlier `borderTopColor`, and a later `borderTopColor` beats an earlier `borderTop`, with no loss.
 
-If a value can't be split per side (a lone `var()` that holds several values, or a value with `!important`), `sx()` keeps it whole and logs a dev warning. A later overlapping key then replaces the earlier one, so the earlier key's other sides are lost. Prefer values `sx()` can split.
+If a value can't be split per side (a lone `var()` that holds several values, more values than sides, or a value with `!important`), `sx()` keeps it whole and logs a dev warning. A later overlapping key then replaces the earlier one, so the earlier key's other sides are lost. Prefer values `sx()` can split.
+
+`whiteSpace` and `textWrap` overlap the same way (both set `textWrapMode`), and `sx()` does not split them. A later one replaces the earlier one.
 
 ### Logical beats physical
 
