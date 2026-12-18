@@ -146,12 +146,12 @@ const tokenInterop = highlightDocCode(
 ).highlighted;
 
 const integrations = [
-  ['@typestyles/vite', '/docs/vite-plugin'],
-  ['@typestyles/next', '/docs/zero-runtime#nextjs'],
-  ['@typestyles/astro', '/docs/zero-runtime'],
-  ['@typestyles/rollup', '/docs/zero-runtime#rollup--rolldown'],
-  ['@typestyles/esbuild', '/docs/zero-runtime#esbuild'],
-  ['@typestyles/webpack', '/docs/zero-runtime#webpack'],
+  { tool: 'Vite', pkg: '@typestyles/vite', href: '/docs/vite-plugin' },
+  { tool: 'Next.js', pkg: '@typestyles/next', href: '/docs/zero-runtime#nextjs' },
+  { tool: 'Astro', pkg: '@typestyles/astro', href: '/docs/zero-runtime' },
+  { tool: 'Rollup / Rolldown', pkg: '@typestyles/rollup', href: '/docs/zero-runtime#rollup--rolldown' },
+  { tool: 'esbuild', pkg: '@typestyles/esbuild', href: '/docs/zero-runtime#esbuild' },
+  { tool: 'webpack', pkg: '@typestyles/webpack', href: '/docs/zero-runtime#webpack' },
 ];
 ---
 
@@ -403,17 +403,21 @@ const integrations = [
             definitions into a cached <code class={home.inlineCode}>.css</code> asset with no style
             injection at runtime. Application code doesn't change.
           </p>
-<p class={home.shipList}>
-            Plugins:{' '}
-            {
-              integrations.map(([name, href], index) => (
-                <>
-                  {index > 0 && <span aria-hidden="true"> · </span>}
-                  <a href={href}>{name}</a>
-                </>
-              ))
-            }
-          </p>
+          <div class={home.plugins}>
+            <h3 id="plugins-heading" class={home.pluginsLabel}>Bundler plugins</h3>
+            <ul class={home.pluginList} aria-labelledby="plugins-heading">
+              {
+                integrations.map(({ tool, pkg, href }) => (
+                  <li>
+                    <a class={home.pluginLink} href={href}>
+                      <span class={home.pluginTool}>{tool}</span>
+                      <code class={home.pluginPkg}>{pkg}</code>
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
           <p class={home.lead}>
             Either way, tokens are real custom properties like
             <code class={home.inlineCode}>--app-color-accent</code>. The stylesheet you haven't migrated
