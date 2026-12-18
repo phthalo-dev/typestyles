@@ -60,3 +60,11 @@ global.apply(
 global.rule('html:root', {
   scrollBehavior: 'smooth',
 });
+
+/**
+ * The header toggle pins `data-mode` on `<html>`. Theme colors are `light-dark()` values, so the
+ * pin only has to set `color-scheme`; it shares the `tokens` layer with the theme class (which
+ * sets `light dark`) and wins on specificity.
+ */
+global.rule('html[data-mode="dark"]', { colorScheme: 'dark' }, { layer: 'tokens' });
+global.rule('html[data-mode="light"]', { colorScheme: 'light' }, { layer: 'tokens' });

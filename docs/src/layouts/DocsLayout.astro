@@ -133,6 +133,9 @@ const appearanceBootstrap = {
     <script>
       import { attachDocInstallTabs } from '../scripts/docInstallTabs';
       attachDocInstallTabs();
+      // Dev only: run the style entry in the browser so edits hot-replace via the runtime
+      // (frontmatter imports run on the server only). Production uses the extracted CSS.
+      if (import.meta.env.DEV) void import('../typestyles-entry');
     </script>
 
     <script define:vars={{ sidebarHiddenDesktopClass: layout.sidebarShellHiddenDesktop }}>

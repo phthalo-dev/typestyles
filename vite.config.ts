@@ -133,6 +133,11 @@ export default defineConfig({
         rules: { '@typestyles/no-duplicate-namespace': 'off' },
       },
       {
+        // Docs demo modules each run alone through build-runner, never in one registry.
+        files: ['docs/src/demos/*.impl.ts'],
+        rules: { '@typestyles/no-duplicate-namespace': 'off' },
+      },
+      {
         files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
         rules: {
           'constructor-super': 'off',

@@ -182,8 +182,10 @@ export const siteHeader = recipe({
           paddingInline: t.space[2],
         },
       },
+      /** One-color wordmark: the second half turns upright instead of switching hue. */
       logoAccent: {
-        color: t.color.accent.default,
+        color: 'inherit',
+        fontStyle: 'normal',
       },
       nav: {
         display: 'none',
