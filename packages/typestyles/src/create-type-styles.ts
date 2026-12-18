@@ -17,6 +17,8 @@ import type { ScopeOptions } from './scope';
 import type { StylesPropertyFn } from './types';
 import type { ContainerNameRef } from './container';
 import type { BreakpointMediaFn, MediaFn } from './media';
+import { createSxFn } from './sx';
+import type { SxFn } from './sx-types';
 
 type NamingPartial = Partial<Omit<ClassNamingConfig, 'cascadeLayers' | 'styleLayer'>> & {
   breakpoints?: BreakpointsConfig;
@@ -66,6 +68,21 @@ export type TypeStylesApi<
   style: StyleFn<L>;
   /** Deterministic hashed class from a style object (was `styles.hashClass`). */
   hash: HashFn<L>;
+  /**
+   * Override handles for `mergeProps` / `combine`, one per named entry. Rules are always
+   * unlayered and outrank recipe styles, so a later handle wins per property, with one
+   * exception by design: a logical property (`marginBlockStart`) beats its physical twin
+   * (`marginTop`) whatever the order. An `!important` value also beats later normal ones, as
+   * in CSS. Type a component's override prop with `Styles<Allowed>` or
+   * `StylesWithout<Disallowed>`.
+   *
+   * @example
+   * ```ts
+   * const local = sx({ flush: { marginBlock: 0 } });
+   * <Button sx={local.flush} />;
+   * ```
+   */
+  sx: SxFn;
   /**
    * Multi-variant / slot recipe (was `styles.component`). Attribute mode returns
    * `{ className, attrs, props }` for dimensioned and slot recipes. Layered factories
@@ -194,6 +211,7 @@ function flattenTypeStylesApi<Recipe = unknown>(
     classNaming: s.classNaming,
     style: buildStyleFn(s as StylesApi),
     hash: buildHashFn(s as StylesApi),
+    sx: createSxFn(s.classNaming) as SxFn,
     recipe: s.component as unknown as Recipe,
     tokens,
     global,

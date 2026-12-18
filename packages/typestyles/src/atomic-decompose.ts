@@ -34,7 +34,7 @@ function atomicClassName(cfg: ClassNamingConfig, declKey: string, value: unknown
   return `${cfg.prefix}-${hashString(payload)}`;
 }
 
-function resolveSelectorChain(baseSelector: string, nestedKeys: readonly string[]): string {
+export function resolveSelectorChain(baseSelector: string, nestedKeys: readonly string[]): string {
   let selector = baseSelector;
   for (const key of nestedKeys) {
     const next = resolveNestedSelector(selector, key);

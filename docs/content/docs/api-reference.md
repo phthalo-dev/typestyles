@@ -238,7 +238,7 @@ cx(card(), isElevated && card.elevated, externalClassName);
 
 ### `mergeProps(result, ...classNames)`
 
-Merge a recipe result (or plain class string) with optional extra class names, returning a flat props bag for DOM spread.
+Merge a recipe result (or plain class string) with optional extra class names, returning a flat props bag for DOM spread. It also accepts [`sx()` handles](/docs/overrides) (a handle, a falsy value, or an array of those), folded last-wins per property.
 
 ```ts
 import { mergeProps } from 'typestyles';
@@ -251,7 +251,7 @@ See [Attribute mode — React & Astro](/docs/attribute-mode-react).
 
 ### `combine(...parts)`
 
-Merge multiple recipe results onto one element — union of class names and compatible attrs. Accepts an optional trailing `{ className }` for consumer overrides.
+Merge multiple recipe results onto one element — union of class names and compatible attrs. Accepts an optional trailing `{ className }` for consumer overrides, and [`sx()` handles](/docs/overrides) (last wins per property).
 
 ```ts
 import { combine } from 'typestyles';
@@ -262,6 +262,26 @@ import { combine } from 'typestyles';
 ```
 
 See [Attribute mode — React & Astro](/docs/attribute-mode-react).
+
+### `sx(entries)`, `Styles`, `StylesWithout`
+
+`sx` is a member of `createTypeStyles`. It takes a record of named style objects at module scope and returns a frozen handle per name. Override rules are unlayered and carry a specificity bump, so they beat component styles regardless of layers or rule order. Pass handles to `mergeProps()` / `combine()`; later handles win per property. `cx()` takes strings only.
+
+```ts
+import { createTypeStyles, mergeProps, type Styles, type StylesWithout } from 'typestyles';
+
+const { sx } = createTypeStyles({ scopeId: 'app' });
+const local = sx({ flush: { marginBlock: 0 } });
+
+type Props = { sx?: Styles<{ marginBlock?: 0 | 8 | 16 }> };
+// or block properties: StylesWithout<{ display: unknown }>
+```
+
+- `SxHandle<P>`: the handle type; `P` records the properties and literal values it sets.
+- `Styles<Allowed>`: a handle (or falsy value, or array of them) whose properties and values fit `Allowed`. `Styles` alone accepts any handle.
+- `StylesWithout<Disallowed>`: a handle that sets none of the listed keys.
+
+See [Overrides and precedence](/docs/overrides).
 
 ### CSS variables (dynamic styling)
 

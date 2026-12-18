@@ -14,39 +14,47 @@ pnpm add typestyles @typestyles/vite   # Vite + zero-runtime
 ## Core patterns
 
 ```ts
-import { combine, createTypeStyles, cx, mergeProps } from 'typestyles';
+import { combine, createTypeStyles, cx, mergeProps, variant } from 'typestyles';
 
-export const { style, recipe, tokens, global } = createTypeStyles({ scopeId: 'app' });
+export const { style, recipe, tokens, global, sx } = createTypeStyles({ scopeId: 'app' });
 
 const color = tokens.create('color', {
   primary: '#0066ff',
   surface: '#ffffff',
 });
 
-export const button = recipe('button', {
-  base: {
-    padding: '8px 16px',
-    borderRadius: '6px',
-    backgroundColor: color.primary,
-    color: color.surface,
-    '&:hover': { filter: 'brightness(0.9)' },
-  },
+export const button = recipe({
+  name: 'button',
   variants: {
-    intent: {
-      primary: { backgroundColor: color.primary },
-      ghost: { backgroundColor: 'transparent', color: color.primary },
+    intent: variant.enum(['primary', 'ghost'], { default: 'primary' }),
+  },
+  styles: {
+    base: {
+      padding: '8px 16px',
+      borderRadius: '6px',
+      backgroundColor: color.primary,
+      color: color.surface,
+      '&:hover': { filter: 'brightness(0.9)' },
+    },
+    variants: {
+      intent: {
+        primary: { backgroundColor: color.primary },
+        ghost: { backgroundColor: 'transparent', color: color.primary },
+      },
     },
   },
-  defaultVariants: { intent: 'primary' },
 });
 
-// Usage: button({ intent: 'ghost' }) → class string
+// Call-site overrides: declared once at module scope, always beat component styles.
+const local = sx({ flush: { marginBlock: 0 } });
+
+// Usage: button({ intent: 'ghost' }).className; mergeProps(button(), local.flush)
 ```
 
 ## Key APIs
 
 - `createTypeStyles({ scopeId, mode?, prefix?, layers? })` — preferred entry; flat `{ style, recipe, tokens, global, … }`
-- `recipe(namespace, config)` — CVA-style variants (`base`, `variants`, `defaultVariants`, `compoundVariants`)
+- `recipe({ name, variants?, styles })` — variant axes via `variant.enum` / `variant.boolean`; styles in `styles.base`, `styles.variants`, `styles.compoundVariants`
 - `style(name, properties)` — single named class
 - `hash(properties)` — deterministic hashed class
 - `tokens.create(namespace, values)` — CSS custom properties (`--{scopeId}-…`)
@@ -55,6 +63,7 @@ export const button = recipe('button', {
 - `cx(...classes)` — join class names (handles falsy values); warns in dev on attribute-mode recipe results
 - `mergeProps(result, ...classNames)` — spread recipe attrs + merged `className` (attribute mode default binding)
 - `combine(...parts)` — merge multiple recipe slots onto one element (class union + compatible attrs)
+- `sx({ name: styleObject })` — module-scope call-site overrides; handles go to `mergeProps` / `combine`, last wins per property, always beat component styles (unlayered). Type props with `Styles<{…}>` / `StylesWithout<{…}>`. See https://typestyles.dev/docs/overrides.md
 - `compose(...fns)` — compose style functions
 - Nested layers: `layers: { order, token, style, global? }`
 

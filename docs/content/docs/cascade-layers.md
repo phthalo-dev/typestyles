@@ -102,4 +102,4 @@ Omit **`layers`** everywhere: no `@layer` in output, and there is no `layer` opt
 - **Build / SSR:** Preamble rules are inserted at the **front** of the virtual sheet so `getRegisteredCss()` and extraction see ordering before wrapped blocks.
 - **jsdom:** Older parsers may log warnings for `@layer`; real browsers support cascade layers.
 
-See also [Class naming](/docs/class-naming).
+See also [Class naming](/docs/class-naming). `sx()` override rules are always emitted outside any layer, so they beat layered component styles; see [Overrides and precedence](/docs/overrides).
