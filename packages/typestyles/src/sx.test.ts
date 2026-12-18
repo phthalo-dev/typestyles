@@ -155,6 +155,17 @@ describe('sx()', () => {
     expect(getRegisteredCss()).toContain('border-top-color: red;');
   });
 
+  it('splits a logical triad into start and end longhands', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { borderInlineColor: 'red blue' } });
+    expect(a).not.toHaveProperty('borderInlineColor');
+    expect(classOf(a, 'borderInlineStartColor')).toMatch(/^app-sx-/);
+    expect(classOf(a, 'borderInlineEndColor')).toMatch(/^app-sx-/);
+    const css = getRegisteredCss();
+    expect(css).toContain('border-inline-start-color: red;');
+    expect(css).toContain('border-inline-end-color: blue;');
+  });
+
   it('keeps an unsplittable borderColor and warns once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { sx } = sxFor();

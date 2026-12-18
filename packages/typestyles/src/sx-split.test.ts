@@ -74,4 +74,37 @@ describe('splitBoxShorthand', () => {
     const r = splitBoxShorthand('borderWidth', 2);
     for (const s of sides) expect(r?.[`border${s}Width`]).toBe(2);
   });
+
+  describe('logical triads', () => {
+    it('one value fills start and end', () => {
+      expect(splitBoxShorthand('borderInlineColor', 'blue')).toEqual({
+        borderInlineStartColor: 'blue',
+        borderInlineEndColor: 'blue',
+      });
+    });
+
+    it('two values map to start then end', () => {
+      expect(splitBoxShorthand('borderBlockWidth', '1px 2px')).toEqual({
+        borderBlockStartWidth: '1px',
+        borderBlockEndWidth: '2px',
+      });
+      expect(splitBoxShorthand('borderInlineStyle', 'solid dashed')).toEqual({
+        borderInlineStartStyle: 'solid',
+        borderInlineEndStyle: 'dashed',
+      });
+    });
+
+    it('passes numbers through unchanged', () => {
+      expect(splitBoxShorthand('borderBlockWidth', 0)).toEqual({
+        borderBlockStartWidth: 0,
+        borderBlockEndWidth: 0,
+      });
+    });
+
+    it('returns null for more than two tokens, a single var() or !important', () => {
+      expect(splitBoxShorthand('borderInlineColor', 'red green blue')).toBeNull();
+      expect(splitBoxShorthand('borderBlockColor', 'var(--c)')).toBeNull();
+      expect(splitBoxShorthand('borderInlineWidth', '1px !important')).toBeNull();
+    });
+  });
 });

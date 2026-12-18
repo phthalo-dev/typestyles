@@ -77,6 +77,30 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(combine(t, c))).toEqual([c.borderColor]);
   });
 
+  it('a logical triad splits, so it is last-wins against a logical side', () => {
+    const { sx } = setup();
+    const color = sx({ borderInlineColor: 'blue' });
+    const side = sx({ borderInlineStart: '2px solid red' });
+    expect(color).not.toHaveProperty('borderInlineColor');
+    expect(classes(mergeProps('', side, color))).toEqual([
+      side.borderInlineStart,
+      color.borderInlineStartColor,
+      color.borderInlineEndColor,
+    ]);
+    expect(classes(mergeProps('', color, side))).toEqual([
+      color.borderInlineEndColor,
+      side.borderInlineStart,
+    ]);
+  });
+
+  it('unsplit logical triad fallback drops the overlapping key in either order', () => {
+    const { sx } = setup();
+    const c = sx({ borderBlockWidth: 'var(--w)' });
+    const s = sx({ borderBlockEnd: '1px solid' });
+    expect(classes(combine(c, s))).toEqual([s.borderBlockEnd]);
+    expect(classes(combine(s, c))).toEqual([c.borderBlockWidth]);
+  });
+
   it('triad keys inside one handle never delete each other', () => {
     const { sx } = setup();
     const a = sx({ borderColor: 'var(--c)', borderTop: '2px solid' });

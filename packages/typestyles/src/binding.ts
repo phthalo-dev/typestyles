@@ -2,6 +2,7 @@ import type { ComponentAttrsResult } from './types';
 import { cx, devWarnOnce, isComponentAttrsResult } from './cx';
 import { isSxHandle, type SxHandleRuntime } from './sx-brand';
 import { coveredLonghands, propertyTier } from './sx-properties';
+import { isBoxShorthand } from './sx-split';
 
 export type RecipeInput = string | ComponentAttrsResult;
 
@@ -10,8 +11,6 @@ type CombinePart = RecipeInput | false | null | undefined;
 
 /** An `sx()` handle, a falsy skip, or an array of those (nested arrays allowed). */
 export type SxPart = SxHandleRuntime | false | null | undefined | readonly SxPart[];
-
-const UNSPLIT_TRIAD = new Set(['borderColor', 'borderWidth', 'borderStyle']);
 
 function isList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
@@ -39,13 +38,13 @@ function foldSx(parts: readonly unknown[]): string[] {
       map.delete(key);
       earlier.delete(key);
       if (value === null) continue;
-      if (UNSPLIT_TRIAD.has(key) || [...map.keys()].some((k) => UNSPLIT_TRIAD.has(k))) {
+      if (isBoxShorthand(key) || [...map.keys()].some((k) => isBoxShorthand(k))) {
         const tier = propertyTier(key);
         const covered = coveredLonghands(key);
         for (const existing of [...map.keys()]) {
           if (
             earlier.has(existing) &&
-            (UNSPLIT_TRIAD.has(key) || UNSPLIT_TRIAD.has(existing)) &&
+            (isBoxShorthand(key) || isBoxShorthand(existing)) &&
             propertyTier(existing) === tier &&
             overlaps(coveredLonghands(existing), covered)
           ) {

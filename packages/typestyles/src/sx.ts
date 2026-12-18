@@ -10,7 +10,7 @@ import { hashString, stableSerialize, type ClassNamingConfig } from './class-nam
 import { trackEmittedClassName } from './registry';
 import { devWarnOnce } from './cx';
 import { coveredLonghands, propertyTier } from './sx-properties';
-import { splitBoxShorthand } from './sx-split';
+import { isBoxShorthand, splitBoxShorthand } from './sx-split';
 import { SX_BRAND, type SxHandleRuntime } from './sx-brand';
 
 /** One `:not(#\#)` adds (1,0,0) specificity; repeated once per tier. */
@@ -23,10 +23,6 @@ type SxDeclaration = {
   nested: readonly string[];
   value: string | number;
 };
-
-function isBoxShorthand(prop: string): prop is 'borderColor' | 'borderWidth' | 'borderStyle' {
-  return prop === 'borderColor' || prop === 'borderWidth' || prop === 'borderStyle';
-}
 
 function conditionKey(decl: Pick<SxDeclaration, 'atRules' | 'nested'>): string {
   return `${decl.atRules.join('\0')}\u0001${decl.nested.join('\0')}`;

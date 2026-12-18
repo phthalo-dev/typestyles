@@ -92,6 +92,16 @@ describe('sx() override cascade in Chromium', () => {
     expect(cs(combine(p, l).className).marginTop).toBe('5px');
   });
 
+  it('a logical triad and a logical side are last-wins in either order', () => {
+    const ts = createTypeStyles({ scopeId: 'app' });
+    const { color, side } = ts.sx({
+      color: { borderInlineColor: 'blue' },
+      side: { borderInlineStart: '2px solid red' },
+    });
+    expect(cs(combine(side, color).className).borderInlineStartColor).toBe(BLUE);
+    expect(cs(combine(color, side).className).borderInlineStartColor).toBe(RED);
+  });
+
   it('responsive values apply at the breakpoint', () => {
     const ts = createTypeStyles({ scopeId: 'app', breakpoints: { md: '1px' } });
     const { r } = ts.sx({ r: { marginBlock: { base: '0px', md: '16px' } } as never });
