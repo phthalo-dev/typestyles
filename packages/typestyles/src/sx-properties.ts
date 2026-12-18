@@ -9,8 +9,8 @@
  * Physical shorthands cover physical longhands only (`padding` does not cover
  * `paddingBlock`); logical shorthands cover logical longhands only.
  *
- * Property names are camelCase, as used in style objects. Pure data and
- * functions: no imports, safe to tree-shake.
+ * Property names are camelCase, as used in style objects. No imports, and no
+ * top-level work: the table is built on first use, so it tree-shakes away.
  */
 
 export type PropertyTier = 1 | 2 | 3 | 4 | 5 | 6;
@@ -26,175 +26,187 @@ function borderSide(side: string): readonly [string, readonly string[]] {
   return [`border${side}`, [`border${side}Width`, `border${side}Style`, `border${side}Color`]];
 }
 
-/** Direct children only. Transitive coverage is derived below. */
-const DIRECT_CHILDREN: Record<string, readonly string[]> = {
-  // Physical
-  border: [
-    'borderWidth',
-    'borderStyle',
-    'borderColor',
-    ...SIDES.map((s) => `border${s}`),
-    'borderImage',
-  ],
-  borderWidth: sided('border', 'Width'),
-  borderStyle: sided('border', 'Style'),
-  borderColor: sided('border', 'Color'),
-  ...Object.fromEntries(SIDES.map((s) => borderSide(s))),
-  borderImage: [
-    'borderImageSource',
-    'borderImageSlice',
-    'borderImageWidth',
-    'borderImageOutset',
-    'borderImageRepeat',
-  ],
-  borderRadius: CORNERS.map((c) => `border${c}Radius`),
-  margin: sided('margin'),
-  padding: sided('padding'),
-  inset: ['top', 'right', 'bottom', 'left'],
-  scrollMargin: sided('scrollMargin'),
-  scrollPadding: sided('scrollPadding'),
-  gap: ['rowGap', 'columnGap'],
-  overflow: ['overflowX', 'overflowY'],
-  outline: ['outlineWidth', 'outlineStyle', 'outlineColor'],
-  background: [
-    'backgroundColor',
-    'backgroundImage',
-    'backgroundPosition',
-    'backgroundSize',
-    'backgroundRepeat',
-    'backgroundOrigin',
-    'backgroundClip',
-    'backgroundAttachment',
-  ],
-  backgroundPosition: ['backgroundPositionX', 'backgroundPositionY'],
-  font: [
-    'fontStyle',
-    'fontVariant',
-    'fontWeight',
-    'fontStretch',
-    'fontSize',
-    'lineHeight',
-    'fontFamily',
-    'fontSizeAdjust',
-    'fontKerning',
-    'fontFeatureSettings',
-    'fontLanguageOverride',
-    'fontOpticalSizing',
-    'fontVariationSettings',
-  ],
-  fontVariant: [
-    'fontVariantAlternates',
-    'fontVariantCaps',
-    'fontVariantEastAsian',
-    'fontVariantEmoji',
-    'fontVariantLigatures',
-    'fontVariantNumeric',
-    'fontVariantPosition',
-  ],
-  animation: [
-    'animationName',
-    'animationDuration',
-    'animationTimingFunction',
-    'animationDelay',
-    'animationIterationCount',
-    'animationDirection',
-    'animationFillMode',
-    'animationPlayState',
-    'animationTimeline',
-    'animationRange',
-  ],
-  animationRange: ['animationRangeStart', 'animationRangeEnd'],
-  transition: [
-    'transitionProperty',
-    'transitionDuration',
-    'transitionTimingFunction',
-    'transitionDelay',
-    'transitionBehavior',
-  ],
-  flex: ['flexGrow', 'flexShrink', 'flexBasis'],
-  flexFlow: ['flexDirection', 'flexWrap'],
-  grid: ['gridTemplate', 'gridAutoFlow', 'gridAutoRows', 'gridAutoColumns'],
-  gridTemplate: ['gridTemplateRows', 'gridTemplateColumns', 'gridTemplateAreas'],
-  gridArea: ['gridRow', 'gridColumn'],
-  gridRow: ['gridRowStart', 'gridRowEnd'],
-  gridColumn: ['gridColumnStart', 'gridColumnEnd'],
-  placeContent: ['alignContent', 'justifyContent'],
-  placeItems: ['alignItems', 'justifyItems'],
-  placeSelf: ['alignSelf', 'justifySelf'],
-  columns: ['columnWidth', 'columnCount'],
-  columnRule: ['columnRuleWidth', 'columnRuleStyle', 'columnRuleColor'],
-  listStyle: ['listStylePosition', 'listStyleImage', 'listStyleType'],
-  textDecoration: [
-    'textDecorationLine',
-    'textDecorationStyle',
-    'textDecorationColor',
-    'textDecorationThickness',
-  ],
-  textEmphasis: ['textEmphasisStyle', 'textEmphasisColor'],
-  textWrap: ['textWrapMode', 'textWrapStyle'],
-  // Overlaps `textWrap` on `textWrapMode`; see `isUnsplitOverlap`.
-  whiteSpace: ['whiteSpaceCollapse', 'textWrapMode'],
-  overscrollBehavior: ['overscrollBehaviorX', 'overscrollBehaviorY'],
-  fontSynthesis: [
-    'fontSynthesisWeight',
-    'fontSynthesisStyle',
-    'fontSynthesisSmallCaps',
-    'fontSynthesisPosition',
-  ],
-  mask: [
-    'maskImage',
-    'maskMode',
-    'maskRepeat',
-    'maskPosition',
-    'maskClip',
-    'maskOrigin',
-    'maskSize',
-    'maskComposite',
-  ],
-  maskBorder: [
-    'maskBorderSource',
-    'maskBorderMode',
-    'maskBorderSlice',
-    'maskBorderWidth',
-    'maskBorderOutset',
-    'maskBorderRepeat',
-  ],
-  offset: ['offsetPosition', 'offsetPath', 'offsetDistance', 'offsetRotate', 'offsetAnchor'],
-  container: ['containerName', 'containerType'],
-  containIntrinsicSize: ['containIntrinsicWidth', 'containIntrinsicHeight'],
-  WebkitTextStroke: ['WebkitTextStrokeWidth', 'WebkitTextStrokeColor'],
-  scrollTimeline: ['scrollTimelineName', 'scrollTimelineAxis'],
-  viewTimeline: ['viewTimelineName', 'viewTimelineAxis', 'viewTimelineInset'],
-  textBox: ['textBoxTrim', 'textBoxEdge'],
-  positionTry: ['positionTryOrder', 'positionTryFallbacks'],
+/**
+ * Direct children only; transitive coverage is derived below. Built on first
+ * use: bundlers cannot prove the spreads and helper calls pure, so a top-level
+ * table would survive tree-shaking in bundles that never call `sx()`.
+ */
+function buildChildren(): Record<string, readonly string[]> {
+  return {
+    // Physical
+    border: [
+      'borderWidth',
+      'borderStyle',
+      'borderColor',
+      ...SIDES.map((s) => `border${s}`),
+      'borderImage',
+    ],
+    borderWidth: sided('border', 'Width'),
+    borderStyle: sided('border', 'Style'),
+    borderColor: sided('border', 'Color'),
+    ...Object.fromEntries(SIDES.map((s) => borderSide(s))),
+    borderImage: [
+      'borderImageSource',
+      'borderImageSlice',
+      'borderImageWidth',
+      'borderImageOutset',
+      'borderImageRepeat',
+    ],
+    borderRadius: CORNERS.map((c) => `border${c}Radius`),
+    margin: sided('margin'),
+    padding: sided('padding'),
+    inset: ['top', 'right', 'bottom', 'left'],
+    scrollMargin: sided('scrollMargin'),
+    scrollPadding: sided('scrollPadding'),
+    gap: ['rowGap', 'columnGap'],
+    overflow: ['overflowX', 'overflowY'],
+    outline: ['outlineWidth', 'outlineStyle', 'outlineColor'],
+    background: [
+      'backgroundColor',
+      'backgroundImage',
+      'backgroundPosition',
+      'backgroundSize',
+      'backgroundRepeat',
+      'backgroundOrigin',
+      'backgroundClip',
+      'backgroundAttachment',
+    ],
+    backgroundPosition: ['backgroundPositionX', 'backgroundPositionY'],
+    font: [
+      'fontStyle',
+      'fontVariant',
+      'fontWeight',
+      'fontStretch',
+      'fontSize',
+      'lineHeight',
+      'fontFamily',
+      'fontSizeAdjust',
+      'fontKerning',
+      'fontFeatureSettings',
+      'fontLanguageOverride',
+      'fontOpticalSizing',
+      'fontVariationSettings',
+    ],
+    fontVariant: [
+      'fontVariantAlternates',
+      'fontVariantCaps',
+      'fontVariantEastAsian',
+      'fontVariantEmoji',
+      'fontVariantLigatures',
+      'fontVariantNumeric',
+      'fontVariantPosition',
+    ],
+    animation: [
+      'animationName',
+      'animationDuration',
+      'animationTimingFunction',
+      'animationDelay',
+      'animationIterationCount',
+      'animationDirection',
+      'animationFillMode',
+      'animationPlayState',
+      'animationTimeline',
+      'animationRange',
+    ],
+    animationRange: ['animationRangeStart', 'animationRangeEnd'],
+    transition: [
+      'transitionProperty',
+      'transitionDuration',
+      'transitionTimingFunction',
+      'transitionDelay',
+      'transitionBehavior',
+    ],
+    flex: ['flexGrow', 'flexShrink', 'flexBasis'],
+    flexFlow: ['flexDirection', 'flexWrap'],
+    grid: ['gridTemplate', 'gridAutoFlow', 'gridAutoRows', 'gridAutoColumns'],
+    gridTemplate: ['gridTemplateRows', 'gridTemplateColumns', 'gridTemplateAreas'],
+    gridArea: ['gridRow', 'gridColumn'],
+    gridRow: ['gridRowStart', 'gridRowEnd'],
+    gridColumn: ['gridColumnStart', 'gridColumnEnd'],
+    placeContent: ['alignContent', 'justifyContent'],
+    placeItems: ['alignItems', 'justifyItems'],
+    placeSelf: ['alignSelf', 'justifySelf'],
+    columns: ['columnWidth', 'columnCount'],
+    columnRule: ['columnRuleWidth', 'columnRuleStyle', 'columnRuleColor'],
+    listStyle: ['listStylePosition', 'listStyleImage', 'listStyleType'],
+    textDecoration: [
+      'textDecorationLine',
+      'textDecorationStyle',
+      'textDecorationColor',
+      'textDecorationThickness',
+    ],
+    textEmphasis: ['textEmphasisStyle', 'textEmphasisColor'],
+    textWrap: ['textWrapMode', 'textWrapStyle'],
+    // Overlaps `textWrap` on `textWrapMode`; see `isUnsplitOverlap`.
+    whiteSpace: ['whiteSpaceCollapse', 'textWrapMode'],
+    overscrollBehavior: ['overscrollBehaviorX', 'overscrollBehaviorY'],
+    fontSynthesis: [
+      'fontSynthesisWeight',
+      'fontSynthesisStyle',
+      'fontSynthesisSmallCaps',
+      'fontSynthesisPosition',
+    ],
+    mask: [
+      'maskImage',
+      'maskMode',
+      'maskRepeat',
+      'maskPosition',
+      'maskClip',
+      'maskOrigin',
+      'maskSize',
+      'maskComposite',
+    ],
+    maskBorder: [
+      'maskBorderSource',
+      'maskBorderMode',
+      'maskBorderSlice',
+      'maskBorderWidth',
+      'maskBorderOutset',
+      'maskBorderRepeat',
+    ],
+    offset: ['offsetPosition', 'offsetPath', 'offsetDistance', 'offsetRotate', 'offsetAnchor'],
+    container: ['containerName', 'containerType'],
+    containIntrinsicSize: ['containIntrinsicWidth', 'containIntrinsicHeight'],
+    WebkitTextStroke: ['WebkitTextStrokeWidth', 'WebkitTextStrokeColor'],
+    scrollTimeline: ['scrollTimelineName', 'scrollTimelineAxis'],
+    viewTimeline: ['viewTimelineName', 'viewTimelineAxis', 'viewTimelineInset'],
+    textBox: ['textBoxTrim', 'textBoxEdge'],
+    positionTry: ['positionTryOrder', 'positionTryFallbacks'],
 
-  // Logical
-  borderBlock: [
-    'borderBlockStart',
-    'borderBlockEnd',
-    'borderBlockWidth',
-    'borderBlockStyle',
-    'borderBlockColor',
-  ],
-  borderInline: [
-    'borderInlineStart',
-    'borderInlineEnd',
-    'borderInlineWidth',
-    'borderInlineStyle',
-    'borderInlineColor',
-  ],
-  ...Object.fromEntries(
-    ['Block', 'Inline'].flatMap((axis) => [
-      ...['Start', 'End'].map((edge) => borderSide(`${axis}${edge}`)),
-      ...['Width', 'Style', 'Color'].map(
-        (p) => [`border${axis}${p}`, [`border${axis}Start${p}`, `border${axis}End${p}`]] as const,
-      ),
-      ...['margin', 'padding', 'inset', 'scrollMargin', 'scrollPadding'].map(
-        (p) => [`${p}${axis}`, [`${p}${axis}Start`, `${p}${axis}End`]] as const,
-      ),
-    ]),
-  ),
-};
+    // Logical
+    borderBlock: [
+      'borderBlockStart',
+      'borderBlockEnd',
+      'borderBlockWidth',
+      'borderBlockStyle',
+      'borderBlockColor',
+    ],
+    borderInline: [
+      'borderInlineStart',
+      'borderInlineEnd',
+      'borderInlineWidth',
+      'borderInlineStyle',
+      'borderInlineColor',
+    ],
+    ...Object.fromEntries(
+      ['Block', 'Inline'].flatMap((axis) => [
+        ...['Start', 'End'].map((edge) => borderSide(`${axis}${edge}`)),
+        ...['Width', 'Style', 'Color'].map(
+          (p) => [`border${axis}${p}`, [`border${axis}Start${p}`, `border${axis}End${p}`]] as const,
+        ),
+        ...['margin', 'padding', 'inset', 'scrollMargin', 'scrollPadding'].map(
+          (p) => [`${p}${axis}`, [`${p}${axis}Start`, `${p}${axis}End`]] as const,
+        ),
+      ]),
+    ),
+  };
+}
+
+let directChildren: Record<string, readonly string[]> | undefined;
+
+function table(): Record<string, readonly string[]> {
+  return (directChildren ??= buildChildren());
+}
 
 /**
  * Four-sided box shorthands that sit at the lowest tier even though their
@@ -216,9 +228,8 @@ function isLogical(property: string): boolean {
 
 /** Own keys only, so `constructor`, `__proto__`, ... are unknown longhands. */
 function childrenOf(property: string): readonly string[] | undefined {
-  return Object.prototype.hasOwnProperty.call(DIRECT_CHILDREN, property)
-    ? DIRECT_CHILDREN[property]
-    : undefined;
+  const children = table();
+  return Object.prototype.hasOwnProperty.call(children, property) ? children[property] : undefined;
 }
 
 function hasShorthandChild(property: string): boolean {
@@ -284,4 +295,6 @@ export function coveredLonghands(property: string): readonly string[] {
 }
 
 /** Every shorthand the table knows. Exposed for invariant tests. */
-export const SHORTHAND_PROPERTIES: readonly string[] = Object.keys(DIRECT_CHILDREN);
+export function shorthandProperties(): readonly string[] {
+  return Object.keys(table());
+}

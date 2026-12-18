@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vite-plus/test';
 import {
-  SHORTHAND_PROPERTIES,
+  shorthandProperties,
   coveredLonghands,
   isUnsplitOverlap,
   propertyTier,
 } from './sx-properties';
+
+const SHORTHAND_PROPERTIES = shorthandProperties();
 import { splitBoxShorthand } from './sx-split';
 
 /** `sx()` splits `property` into longhands it covers, so it never overlaps as itself. */
