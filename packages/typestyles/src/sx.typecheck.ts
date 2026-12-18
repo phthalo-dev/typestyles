@@ -197,11 +197,23 @@ sx({
   nestedGroups: { '&:has(:is(.a, .b) > img)': { color: 'red' } },
   attrComma: { '&[data-x="a, b"]': { color: 'red' } },
 });
+// A legacy single-colon pseudo-element after a pseudo-class is recorded as that one only.
+const legacyAfterClass = sx({
+  hover: { '&:hover:before': { color: 'red' } },
+  not: { '&:not(.x):first-letter': { color: 'red' } },
+});
+const legacyHoverOk: Styles<{ '::before'?: { color?: string } }> = legacyAfterClass.hover;
+const legacyNotOk: Styles<{ '::first-letter'?: { color?: string } }> = legacyAfterClass.not;
+// @ts-expect-error — `:hover:before` is `::before`, not `::after`
+const legacyWrong: Styles<{ '::after'?: { color?: string } }> = legacyAfterClass.hover;
 // A comma inside a group does not split the list, so only `::before` is recorded.
 const groupedPseudo = sx({ a: { '&:is(.a, .b)::before': { color: 'red' } } });
 const groupedPseudoOk: Styles<{ '::before'?: { color?: string } }> = groupedPseudo.a;
 
 export {
+  legacyHoverOk,
+  legacyNotOk,
+  legacyWrong,
   groupedPseudoOk,
   aliasOk,
   aliasBlocked,

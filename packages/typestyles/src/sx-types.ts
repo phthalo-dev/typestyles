@@ -156,11 +156,19 @@ type LegacyPseudoElement = 'before' | 'after' | 'first-line' | 'first-letter';
 /** The pseudo-elements in one selector item, normalised to `::name` (as `sx()` keys them). */
 type ItemPseudo<S extends string> = S extends `${string}::${infer Rest}`
   ? `::${PseudoName<Rest>}${ItemPseudo<Rest>}`
-  : S extends `${string}:${infer L extends LegacyPseudoElement}`
+  : LegacyPseudo<S>;
+
+/** A single-colon legacy pseudo-element (`&:hover:before`), checked name by name. */
+type LegacyPseudo<S extends string> = [LegacyIn<S>] extends [never] ? '' : LegacyIn<S>;
+
+type LegacyIn<
+  S extends string,
+  L extends LegacyPseudoElement = LegacyPseudoElement,
+> = L extends LegacyPseudoElement
+  ? S extends `${string}:${L}` | `${string}:${L}${':' | '['}${string}`
     ? `::${L}`
-    : S extends `${string}:${infer L extends LegacyPseudoElement}${':' | '['}${string}`
-      ? `::${L}`
-      : '';
+    : never
+  : never;
 
 /**
  * Empty every top-level `(…)` / `[…]` group, nested groups included, so combinators and `&`
