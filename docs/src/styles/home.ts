@@ -103,9 +103,6 @@ export const home = recipe({
     'page',
     'hero',
     'heroCopy',
-    'eyebrow',
-    'eyebrowTag',
-    'eyebrowExtra',
     'title',
     'titleAccent',
     'subtitle',
@@ -248,28 +245,6 @@ export const home = recipe({
         minWidth: 0,
         /* On phones the specimen slots in right under the headline. */
         [narrow]: { display: 'contents' },
-      },
-      eyebrow: {
-        ...monoLabel,
-        margin: 0,
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: `${t.space[1]} ${t.space[3]}`,
-        color: t.color.text.secondary,
-        [narrow]: { order: 1 },
-      },
-      eyebrowTag: {
-        color: ink,
-        textDecoration: 'none',
-        paddingBlock: '3px',
-        paddingInline: t.space[2],
-        border: `1px solid ${ink}`,
-        backgroundColor: t.color.background.surface,
-        '&:hover': { backgroundColor: t.color.background.subtle },
-      },
-      eyebrowExtra: {
-        [narrow]: { display: 'none' },
       },
       title: {
         fontFamily: t.fontFamily.display,

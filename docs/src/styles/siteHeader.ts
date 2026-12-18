@@ -217,6 +217,7 @@ export const siteHeader = recipe({
         cursor: 'pointer',
         zIndex: 2,
         transition: t.transition.colorShift,
+        '& + &': { borderInlineStart: t.stroke.strong },
         '&:hover': {
           color: t.color.text.primary,
           backgroundColor: t.color.background.subtle,
