@@ -1,11 +1,13 @@
 import type { ComponentAttrsResult } from './types';
+import type { SX_BRAND } from './sx-brand';
 
 /**
  * Anything that coerces to a class string via `toString()`/`Symbol.toPrimitive` — covers
  * `Theme` (`tokens.createTheme(...)`) and `ComponentAttrsResult`
- * (`createStyles({ mode: 'attribute' })`) alongside plain strings.
+ * (`createStyles({ mode: 'attribute' })`) alongside plain strings. Not `sx()` handles: they
+ * carry no class string, so they go through `mergeProps()` / `combine()`.
  */
-type Stringable = { toString(): string };
+type Stringable = { toString(): string; readonly [SX_BRAND]?: never };
 
 export function isComponentAttrsResult(value: unknown): value is ComponentAttrsResult {
   return (

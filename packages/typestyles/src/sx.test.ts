@@ -51,6 +51,15 @@ describe('sx()', () => {
     vi.restoreAllMocks();
   });
 
+  it('is exposed on createTypeStyles() and returns branded handles', () => {
+    const { sx } = createTypeStyles({ scopeId: 'app' });
+    const { flush, red } = sx({ flush: { marginBlock: 0 }, red: { color: 'red' } });
+    expect(isSxHandle(flush)).toBe(true);
+    expect(isSxHandle(red)).toBe(true);
+    expect(classOf(flush, 'marginBlock')).toMatch(/-sx-[a-z0-9]+$/);
+    expect(getRegisteredCss()).toContain('margin-block: 0');
+  });
+
   it('returns a branded, frozen handle with nulls for covered longhands', () => {
     const { sx } = sxFor();
     const { a } = sx({ a: { marginBlock: 0 } });
