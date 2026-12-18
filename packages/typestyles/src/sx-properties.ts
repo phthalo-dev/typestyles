@@ -256,3 +256,6 @@ export function coveredLonghands(property: string): readonly string[] {
   coverCache.set(property, result);
   return result;
 }
+
+/** Every shorthand the table knows. Exposed for invariant tests. */
+export const SHORTHAND_PROPERTIES: readonly string[] = Object.keys(DIRECT_CHILDREN);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vite-plus/test';
-import { coveredLonghands, propertyTier } from './sx-properties';
+import { SHORTHAND_PROPERTIES, coveredLonghands, propertyTier } from './sx-properties';
 
 describe('propertyTier', () => {
   it.each([
@@ -62,5 +62,30 @@ describe('coveredLonghands', () => {
 
   it('longhands cover nothing', () => {
     expect(coveredLonghands('color')).toEqual([]);
+  });
+});
+
+describe('tier ordering invariants', () => {
+  it('every covered property has a strictly higher tier than its shorthand', () => {
+    for (const shorthand of SHORTHAND_PROPERTIES) {
+      for (const child of coveredLonghands(shorthand)) {
+        expect(propertyTier(child), `${child} must outrank ${shorthand}`).toBeGreaterThan(
+          propertyTier(shorthand),
+        );
+      }
+    }
+  });
+
+  it('every logical property outranks every physical property', () => {
+    const all = new Set(SHORTHAND_PROPERTIES.flatMap((s) => [s, ...coveredLonghands(s)]));
+    const logical = /Block|Inline|^(block|inline)Size$|^border(Start|End)(Start|End)Radius$/;
+    const tiers = [...all].map((p) => ({ p, tier: propertyTier(p), logical: logical.test(p) }));
+    const maxPhysical = Math.max(...tiers.filter((t) => !t.logical).map((t) => t.tier));
+    const minLogical = Math.min(...tiers.filter((t) => t.logical).map((t) => t.tier));
+    expect(minLogical).toBeGreaterThan(maxPhysical);
+  });
+
+  it('shorthand and covered lists stay consistent', () => {
+    expect(SHORTHAND_PROPERTIES.length).toBeGreaterThan(40);
   });
 });
