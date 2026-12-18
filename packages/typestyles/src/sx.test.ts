@@ -3,7 +3,7 @@ import { createSxFn } from './sx';
 import { isSxHandle } from './sx-brand';
 import { createTypeStyles } from './create-type-styles';
 import { colorModes } from './color-modes';
-import { getRegisteredCss, reset } from './sheet';
+import { getRegisteredCss, getRegisteredCssForSourceMap, reset } from './sheet';
 import { registeredNamespaces, resetEmittedClassNameTracking } from './registry';
 import { resetBindingDevWarnings } from './cx';
 
@@ -162,10 +162,14 @@ describe('sx()', () => {
     });
     ts.style('card', { color: 'green' });
     const { a } = sx({ a: { color: 'red' } });
-    const css = getRegisteredCss();
-    const rule = cssRules().find((r) => r.includes(classOf(a, 'color'))) ?? '';
-    expect(rule.startsWith(`.${a.color}`)).toBe(true);
-    expect(css).toMatch(/@layer components \{[^}]*\.app-card/);
+    const cls = classOf(a, 'color');
+    // Unconsolidated rules: a layered rule would start with `@layer`.
+    const raw = getRegisteredCssForSourceMap().rules.map((r) => r.css);
+    const sxRules = raw.filter((r) => r.includes(cls));
+    expect(sxRules).toHaveLength(1);
+    expect(at(sxRules, 0).startsWith(`.${cls}`)).toBe(true);
+    // Control: the style() rule in the same instance is layered.
+    expect(raw.find((r) => r.includes('.app-card'))).toMatch(/^@layer components \{/);
   });
 
   it('shares classes and rules between identical entries', () => {
