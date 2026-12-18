@@ -1,5 +1,13 @@
 # @typestyles/vite
 
+## 0.9.2
+
+### Patch Changes
+
+- [#407](https://github.com/phthalo-dev/typestyles/pull/407) [`d72b291`](https://github.com/phthalo-dev/typestyles/commit/d72b291b02bae3845e1c2d74482b68f1d2aa79b3) Thanks [@dbanksdesign](https://github.com/dbanksdesign)! - Dev server: `/typestyles.css` now updates after a style module changes. The watcher cleared the served CSS but not the memoized extraction run, so every later request returned the first result until the server restarted.
+- Updated dependencies []:
+  - @typestyles/build-runner@0.10.1
+
 ## 0.9.1
 
 ### Patch Changes
