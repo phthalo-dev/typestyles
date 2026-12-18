@@ -1,0 +1,159 @@
+---
+title: Overrides and precedence
+description: Override a component's styles from a call site with sx(), with a deterministic winner and typed allowlists
+---
+
+A component's styles and a call site's overrides can set the same property. With plain class strings, the winner depends on cascade layer and then on rule order, and rule order depends on import order (or, in `runtime` / `hybrid` mode, on which route loaded first). `sx()` removes that dependence: an override wins over component styles, and overrides merge per property, last one wins.
+
+## Declare overrides with `sx()`
+
+`sx()` is a member of `createTypeStyles`. Call it at module scope with a record of named style objects. It uses the same style-object syntax as `style()` (nested selectors, at-rules, responsive and colour-mode objects) and returns a handle per name.
+
+```ts
+import { createTypeStyles, mergeProps } from 'typestyles';
+
+const { recipe, sx } = createTypeStyles({ scopeId: 'app' });
+
+const button = recipe({
+  name: 'button',
+  styles: { base: { padding: 12, marginBlock: 8, color: 'white' } },
+});
+
+const local = sx({
+  flush: { marginBlock: 0 },
+  emphasis: { color: 'gold', '&:hover': { color: 'orange' } },
+});
+
+mergeProps(button(), local.flush);
+mergeProps(button(), [local.flush, isActive && local.emphasis]);
+```
+
+Handles go to [`mergeProps`](/docs/api-reference#mergepropsresult-classnames) and [`combine`](/docs/api-reference#combineparts), next to the strings and recipe results they already take. A handle can be a single handle, a falsy value, or an array of those (nested arrays are fine). Recipe `data-*` attributes are kept.
+
+`sx()` registers its CSS when it is called, like `style()`, so it is included in SSR and in build extraction. Under the `build` mode there is no runtime CSS work.
+
+## How an override beats component styles
+
+Override rules are always emitted **unlayered**, even when the instance has `layers`. Normal unlayered declarations beat every layered declaration, so an override wins over a component from any instance, any framework, and any `@layer` order.
+
+Overrides also get an ID-level specificity bump: each rule's class is followed by `:not(#\#)` repeated a number of times. That makes an override beat an unlayered component selector too, as long as that selector has no IDs. So with or without `layers`, and whether the override module loads before or after the component, the override wins.
+
+```css
+/* .app-sx-a1b2 { padding-top: 0 } becomes */
+.app-sx-a1b2:not(#\#):not(#\#):not(#\#) {
+  padding-top: 0;
+}
+```
+
+Overrides from a design-system package and from an app (different `scopeId`, different layer stacks) resolve the same way.
+
+## How overrides resolve against each other
+
+`mergeProps()` and `combine()` fold handles left to right into one map from property to classes. A later handle that sets a property replaces the earlier one.
+
+```ts
+const a = sx({ x: { color: 'red', '&:hover': { color: 'darkred' } } }).x;
+const b = sx({ y: { color: 'blue' } }).y;
+
+mergeProps(button(), a, b); // only b's color class survives, hover included
+```
+
+Conditions are replaced as a group. If an earlier handle set `color` at rest and on hover, a later handle that sets `color` in any form replaces all of it. Within a single handle, authoring order decides between conditions as in plain CSS, so a later `@media` wins over an earlier one and mobile-first responsive objects (`{ base, md, lg }`) work.
+
+Recipe and string classes are never removed by handles. Handles beat them through the cascade.
+
+### Shorthands and longhands
+
+A handle that sets a shorthand also clears the longhands it covers, so the order you merge in does what you expect:
+
+```ts
+const pad = sx({ all: { padding: 16 }, top: { paddingTop: 0 } });
+
+mergeProps(base, pad.all, pad.top); // padding 16, with the top side 0
+mergeProps(base, pad.top, pad.all); // padding 16 everywhere (the later shorthand wins)
+```
+
+Specificity follows shorthand depth, so a more specific property always beats a broader one that survives the merge:
+
+| Tier | Properties                                                                                        | `:not(#\#)` repeats |
+| ---- | ------------------------------------------------------------------------------------------------- | ------------------- |
+| 1    | Physical shorthands of shorthands: `border`, `margin`, `padding`, `inset`, `font`, `background`   | 1                   |
+| 2    | Physical shorthands of longhands: `borderTop`, `borderColor`, `gap`                               | 2                   |
+| 3    | Physical longhands, and any property not in the table                                             | 3                   |
+| 4    | Logical shorthands of shorthands: `borderBlock`, `borderInline`                                   | 4                   |
+| 5    | Logical shorthands of longhands: `marginBlock`, `paddingInline`, `insetBlock`, `borderBlockStart` | 5                   |
+| 6    | Logical longhands: `marginBlockStart`, `borderInlineEndColor`                                     | 6                   |
+
+A conditional (at-rule) rule repeats the class one more time than the unconditioned rule for the same property.
+
+Physical shorthands cover physical longhands only: `padding` does not clear `paddingBlock`.
+
+### `borderColor`, `borderWidth`, `borderStyle`
+
+These overlap the per-side shorthands (`borderTop`, …) without either covering the other. `sx()` splits them into per-side longhands when it is called, with the same one-to-four-value rule as `margin`:
+
+```ts
+sx({ a: { borderColor: 'red blue' } }); // borderTopColor/BottomColor red, Left/Right blue
+```
+
+After the split, a later `borderTop` clears the earlier `borderTopColor`, and a later `borderTopColor` beats an earlier `borderTop`, with no loss.
+
+If a value can't be split per side (a lone `var()` that holds several values, or a value with `!important`), `sx()` keeps it whole and logs a dev warning. A later overlapping key then replaces the earlier one, so the earlier key's other sides are lost. Prefer values `sx()` can split.
+
+### Logical beats physical
+
+When overrides set both a physical property and its logical twin (`marginTop` and `marginBlockStart`), the logical one wins regardless of order. Last-wins does not apply to this pair. The merge never deletes across physical and logical, so nothing is lost in RTL or vertical writing modes.
+
+## The `sx` prop pattern
+
+A component declares which overrides it accepts with `Styles<Allowed>`. A handle fits if every property it sets is in `Allowed` and its literal values fit that property's type. Values stay literal because `sx()` records them (`marginBlock: 0` stays `0`).
+
+```tsx
+import { mergeProps, type Styles } from 'typestyles';
+
+type ButtonProps = {
+  intent?: 'primary' | 'ghost';
+  sx?: Styles<{ marginBlock?: 0 | 8 | 16; color?: string }>;
+};
+
+function Button({ intent, sx }: ButtonProps) {
+  return <button {...mergeProps(button({ intent }), sx)} />;
+}
+
+const local = sx({ flush: { marginBlock: 0 }, huge: { marginBlock: 64 } });
+
+<Button sx={local.flush} />; // OK
+<Button sx={[local.flush, isActive && local.emphasis]} />; // arrays and falsy values are fine
+<Button sx={local.huge} />; // type error: 64 is not an allowed value
+```
+
+A value set under a condition counts toward the same property, so `'&:hover': { color }` is checked against `color`.
+
+Use `StylesWithout<Disallowed>` to block instead of allow:
+
+```ts
+import type { StylesWithout } from 'typestyles';
+
+type CardProps = { sx?: StylesWithout<{ display: unknown; position: unknown }> };
+```
+
+`Styles` with no argument accepts any handle. `Styles<Record<string, never>>` accepts none. `SxHandle` is the handle type itself.
+
+`cx()` stays strings-only: `cx(handle)` is a type error. Pass handles to `mergeProps()` or `combine()`.
+
+## Limits
+
+- **Component selectors with IDs, and `!important` in component CSS, can still beat an override.** The bump beats classes and pseudo-classes, not IDs.
+- **A same-entry longhand beats a conditional shorthand.** In `{ paddingTop: 0, '@media (…)': { padding: 16 } }` the longhand tier wins, so `paddingTop` stays 0 inside the media query.
+- **No dynamic values.** `sx()` is module scope only, so it can be extracted. For per-instance values use [`createVar()` and `assignVars()`](/docs/dynamic-styles).
+- **No inline objects at the call site.** `sx={{ marginBlock: 0 }}` isn't supported; declare it with `sx()` first.
+- **A generic forward doesn't compile.** `<P extends A>(h: SxHandle<P>): Styles<A>` is rejected. Annotate the prop as `Styles<A>` directly.
+- **Type errors on rejected handles are verbose.** Look for the property name in the message.
+- **Responsive object values** (`{ base, md }`) work at runtime, but the `CSSProperties` type doesn't accept them yet.
+
+## `override()` vs `sx()`
+
+- [`override()`](/docs/theming-patterns#override-component-internal-vars) is theme-level: it changes a recipe's styles for a theme or context, and goes through the cascade (layers and order) like any other component style.
+- `sx()` is call-site: one usage of a component sets a few properties, and always wins.
+
+See also [Style Composition](/docs/compose) and [Cascade layers](/docs/cascade-layers).

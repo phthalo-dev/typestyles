@@ -37,6 +37,7 @@ export const docNavigation: { categories: DocNavCategory[] } = {
         { slug: 'components', title: 'Components' },
         { slug: 'schema-recipes', title: 'Schema-first recipes' },
         { slug: 'compose', title: 'Style Composition' },
+        { slug: 'overrides', title: 'Overrides and precedence' },
         { slug: 'dynamic-styles', title: 'Dynamic styling' },
         { slug: 'atomic-css', title: 'Atomic CSS Utilities' },
         { slug: 'tokens', title: 'Tokens' },

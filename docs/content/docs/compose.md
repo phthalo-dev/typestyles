@@ -228,3 +228,5 @@ button({ typo: true });
 ```
 
 In development, `compose()` also logs a `console.error` when a runtime selection object includes keys that none of the composed functions accept. Individual component functions still warn when a key is valid for one composed function but not another.
+
+To override a component's styles from a call site with a guaranteed winner, see [Overrides and precedence](/docs/overrides).
