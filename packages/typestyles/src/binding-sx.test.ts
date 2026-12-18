@@ -101,6 +101,21 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(combine(s, c))).toEqual([c.borderBlockWidth]);
   });
 
+  it('whiteSpace and textWrap overlap, so the later one drops the earlier', () => {
+    const { sx } = setup();
+    const w = sx({ whiteSpace: 'nowrap' });
+    const t = sx({ textWrap: 'balance' });
+    expect(classes(combine(w, t))).toEqual([t.textWrap]);
+    expect(classes(combine(t, w))).toEqual([w.whiteSpace]);
+  });
+
+  it('a later whiteSpace drops an earlier textWrapMode longhand', () => {
+    const { sx } = setup();
+    const m = sx({ textWrapMode: 'nowrap' });
+    const w = sx({ whiteSpace: 'normal' });
+    expect(classes(combine(m, w))).toEqual([w.whiteSpace]);
+  });
+
   it('triad keys inside one handle never delete each other', () => {
     const { sx } = setup();
     const a = sx({ borderColor: 'var(--c)', borderTop: '2px solid' });

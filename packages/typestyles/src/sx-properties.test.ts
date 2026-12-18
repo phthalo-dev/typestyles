@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vite-plus/test';
-import { SHORTHAND_PROPERTIES, coveredLonghands, propertyTier } from './sx-properties';
+import {
+  SHORTHAND_PROPERTIES,
+  coveredLonghands,
+  isUnsplitOverlap,
+  propertyTier,
+} from './sx-properties';
 import { splitBoxShorthand } from './sx-split';
 
 /** `sx()` splits `property` into longhands it covers, so it never overlaps as itself. */
@@ -31,6 +36,14 @@ describe('propertyTier', () => {
     ['marginBlockStart', 6],
     ['borderInlineEndColor', 6],
     ['blockSize', 6],
+    ['whiteSpace', 2],
+    ['whiteSpaceCollapse', 3],
+    ['textWrapMode', 3],
+    ['overscrollBehavior', 2],
+    ['overscrollBehaviorX', 3],
+    ['overscrollBehaviorBlock', 6],
+    ['fontSynthesis', 2],
+    ['fontSynthesisWeight', 3],
   ] as const)('%s -> %i', (prop, tier) => {
     expect(propertyTier(prop)).toBe(tier);
   });
@@ -72,6 +85,32 @@ describe('coveredLonghands', () => {
   it('longhands cover nothing', () => {
     expect(coveredLonghands('color')).toEqual([]);
   });
+
+  it.each([
+    ['whiteSpace', ['whiteSpaceCollapse', 'textWrapMode']],
+    ['overscrollBehavior', ['overscrollBehaviorX', 'overscrollBehaviorY']],
+    [
+      'fontSynthesis',
+      [
+        'fontSynthesisWeight',
+        'fontSynthesisStyle',
+        'fontSynthesisSmallCaps',
+        'fontSynthesisPosition',
+      ],
+    ],
+  ] as const)('%s covers its longhands', (prop, longhands) => {
+    expect([...coveredLonghands(prop)].sort()).toEqual([...longhands].sort());
+  });
+});
+
+describe('Object.prototype keys', () => {
+  it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf'])(
+    '%s is an unknown longhand',
+    (prop) => {
+      expect(propertyTier(prop)).toBe(3);
+      expect(coveredLonghands(prop)).toEqual([]);
+    },
+  );
 });
 
 describe('tier ordering invariants', () => {
@@ -104,6 +143,8 @@ describe('tier ordering invariants', () => {
         if (!ca.some((p) => cb.includes(p))) continue;
         if (ca.includes(b) || cb.includes(a)) continue;
         if (splits(a) || splits(b)) continue;
+        // Documented lossy fallback: the fold drops the earlier of the two.
+        if (isUnsplitOverlap(a) && isUnsplitOverlap(b)) continue;
         offenders.push(`${a} / ${b}`);
       }
     }

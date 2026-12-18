@@ -132,6 +132,15 @@ const DIRECT_CHILDREN: Record<string, readonly string[]> = {
   ],
   textEmphasis: ['textEmphasisStyle', 'textEmphasisColor'],
   textWrap: ['textWrapMode', 'textWrapStyle'],
+  // Overlaps `textWrap` on `textWrapMode`; see `isUnsplitOverlap`.
+  whiteSpace: ['whiteSpaceCollapse', 'textWrapMode'],
+  overscrollBehavior: ['overscrollBehaviorX', 'overscrollBehaviorY'],
+  fontSynthesis: [
+    'fontSynthesisWeight',
+    'fontSynthesisStyle',
+    'fontSynthesisSmallCaps',
+    'fontSynthesisPosition',
+  ],
   mask: [
     'maskImage',
     'maskMode',
@@ -205,9 +214,26 @@ function isLogical(property: string): boolean {
   return LOGICAL_RE.test(property);
 }
 
+/** Own keys only, so `constructor`, `__proto__`, ... are unknown longhands. */
+function childrenOf(property: string): readonly string[] | undefined {
+  return Object.prototype.hasOwnProperty.call(DIRECT_CHILDREN, property)
+    ? DIRECT_CHILDREN[property]
+    : undefined;
+}
+
 function hasShorthandChild(property: string): boolean {
-  const children = DIRECT_CHILDREN[property];
-  return !!children && children.some((c) => c in DIRECT_CHILDREN);
+  const children = childrenOf(property);
+  return !!children && children.some((c) => childrenOf(c) !== undefined);
+}
+
+/**
+ * Same-tier shorthands that overlap without either covering the other and that
+ * `sx()` cannot split: `whiteSpace` and `textWrap` both set `textWrapMode`, and
+ * splitting either would emit newer longhands than the author wrote. The fold
+ * settles them like an unsplit border triad: a later one drops the earlier one.
+ */
+export function isUnsplitOverlap(property: string): boolean {
+  return property === 'whiteSpace' || property === 'textWrap';
 }
 
 const tierCache = new Map<string, PropertyTier>();
@@ -223,7 +249,7 @@ export function propertyTier(property: string): PropertyTier {
   const logical = isLogical(property);
   const base = logical ? 3 : 0;
   let tier: PropertyTier;
-  if (!(property in DIRECT_CHILDREN)) {
+  if (childrenOf(property) === undefined) {
     tier = (base + 3) as PropertyTier;
   } else if (hasShorthandChild(property) || BOX_SHORTHANDS.has(property)) {
     tier = (base + 1) as PropertyTier;
@@ -245,7 +271,7 @@ export function coveredLonghands(property: string): readonly string[] {
   if (cached) return cached;
   const out = new Set<string>();
   const visit = (p: string) => {
-    for (const child of DIRECT_CHILDREN[p] ?? []) {
+    for (const child of childrenOf(p) ?? []) {
       if (out.has(child)) continue;
       out.add(child);
       visit(child);

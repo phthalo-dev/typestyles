@@ -1,7 +1,7 @@
 import type { ComponentAttrsResult } from './types';
 import { cx, devWarnOnce, isComponentAttrsResult } from './cx';
 import { isSxHandle, type SxHandleRuntime } from './sx-brand';
-import { coveredLonghands, propertyTier } from './sx-properties';
+import { coveredLonghands, isUnsplitOverlap, propertyTier } from './sx-properties';
 import { isBoxShorthand } from './sx-split';
 
 export type RecipeInput = string | ComponentAttrsResult;
@@ -14,6 +14,14 @@ export type SxPart = SxHandleRuntime | false | null | undefined | readonly SxPar
 
 function isList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
+}
+
+/**
+ * May overlap a same-tier key without covering it: an unsplit border triad, or
+ * `whiteSpace` / `textWrap`. The fold drops the earlier key of such a pair.
+ */
+function hasFoldFallback(key: string): boolean {
+  return isBoxShorthand(key) || isUnsplitOverlap(key);
 }
 
 function overlaps(a: readonly string[], b: readonly string[]): boolean {
@@ -32,19 +40,19 @@ function flattenSx(parts: readonly unknown[], out: SxHandleRuntime[] = []): SxHa
 function foldSx(parts: readonly unknown[]): string[] {
   const map = new Map<string, string>();
   for (const handle of flattenSx(parts)) {
-    // The triad fallback only overrides keys from earlier handles.
+    // The fallback only drops keys from earlier handles.
     const earlier = new Set(map.keys());
     for (const [key, value] of Object.entries(handle)) {
       map.delete(key);
       earlier.delete(key);
       if (value === null) continue;
-      if (isBoxShorthand(key) || [...map.keys()].some((k) => isBoxShorthand(k))) {
+      if (hasFoldFallback(key) || [...map.keys()].some((k) => hasFoldFallback(k))) {
         const tier = propertyTier(key);
         const covered = coveredLonghands(key);
         for (const existing of [...map.keys()]) {
           if (
             earlier.has(existing) &&
-            (isBoxShorthand(key) || isBoxShorthand(existing)) &&
+            (hasFoldFallback(key) || hasFoldFallback(existing)) &&
             propertyTier(existing) === tier &&
             overlaps(coveredLonghands(existing), covered)
           ) {
