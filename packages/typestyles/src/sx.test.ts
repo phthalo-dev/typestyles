@@ -404,6 +404,98 @@ describe('sx()', () => {
     });
   });
 
+  describe('property aliases', () => {
+    it.each([
+      ['wordWrap', 'normal', 'overflowWrap', 'overflow-wrap: normal;', 3],
+      ['gridGap', '4px', 'gap', 'gap: 4px;', 2],
+      ['gridRowGap', '4px', 'rowGap', 'row-gap: 4px;', 3],
+      ['gridColumnGap', '4px', 'columnGap', 'column-gap: 4px;', 3],
+      ['WebkitBorderRadius', '4px', 'borderRadius', 'border-radius: 4px;', 2],
+      [
+        'WebkitBorderTopLeftRadius',
+        '4px',
+        'borderTopLeftRadius',
+        'border-top-left-radius: 4px;',
+        3,
+      ],
+    ])('rewrites %s: %s to %s', (alias, value, canonical, declaration, tier) => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { [alias]: value } });
+      expect(Object.keys(a).filter((k) => a[k] !== null)).toEqual([canonical]);
+      const rules = cssRules();
+      expect(rules).toHaveLength(1);
+      expect(at(rules, 0)).toContain(declaration);
+      expect(countBumps(at(rules, 0))).toBe(tier);
+    });
+
+    it('nulls the longhands of a rewritten shorthand', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { gridGap: 0, WebkitBorderRadius: 2 } });
+      expect(a).toHaveProperty('rowGap', null);
+      expect(a).toHaveProperty('columnGap', null);
+      expect(a).toHaveProperty('borderTopLeftRadius', null);
+    });
+
+    it.each([
+      ['WebkitMask', 'none', 'mask', '-webkit-mask: none;', 2],
+      ['WebkitMaskImage', 'none', 'maskImage', '-webkit-mask-image: none;', 3],
+      ['WebkitMaskSize', 'cover', 'maskSize', '-webkit-mask-size: cover;', 3],
+    ])('keeps %s: %s prefixed, keyed as %s', (alias, value, canonical, declaration, tier) => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { [alias]: value } });
+      expect(Object.keys(a).filter((k) => a[k] !== null)).toEqual([canonical]);
+      const rules = cssRules();
+      expect(rules).toHaveLength(1);
+      expect(at(rules, 0)).toContain(declaration);
+      expect(countBumps(at(rules, 0))).toBe(tier);
+    });
+
+    it('keeps a prefixed fallback and the standard property together under one key', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { WebkitMaskImage: 'url(a.svg)', maskImage: 'url(a.svg)' } });
+      expect(Object.keys(a)).toEqual(['maskImage']);
+      const rules = cssRules();
+      expect(rules).toHaveLength(2);
+      expect(at(rules, 0)).toContain('-webkit-mask-image: url(a.svg);');
+      expect(at(rules, 1)).toContain(`.${classOf(a, 'maskImage')}`);
+      expect(at(rules, 1)).toContain(' mask-image: url(a.svg);');
+    });
+
+    it('does not share a class between the prefixed and standard property', () => {
+      const { sx } = sxFor();
+      const { a, b } = sx({ a: { WebkitMaskImage: 'none' }, b: { maskImage: 'none' } });
+      expect(a.maskImage).not.toBe(b.maskImage);
+    });
+
+    it('rewrites aliases under a pseudo-element too', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { '&::before': { wordWrap: 'normal' } } });
+      expect(Object.keys(a)).toEqual(['::before|overflowWrap']);
+    });
+
+    it('keeps pageBreak* as written and warns once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { pageBreakBefore: 'always' } });
+      sx({ b: { pageBreakBefore: 'always' } });
+      expect(Object.keys(a)).toEqual(['pageBreakBefore']);
+      expect(getRegisteredCss()).toContain('page-break-before: always;');
+      const messages = warn.mock.calls.map((c) => String(c[0]));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('`pageBreakBefore`');
+      expect(messages[0]).toContain('`breakBefore`');
+    });
+
+    it('leaves unknown vendor-prefixed properties alone, without a warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { WebkitTapHighlightColor: 'transparent' } });
+      expect(Object.keys(a)).toEqual(['WebkitTapHighlightColor']);
+      expect(getRegisteredCss()).toContain('-webkit-tap-highlight-color: transparent;');
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not share a conditional class with an unconditional one', () => {
     const { sx } = sxFor();
     const { a, b } = sx({

@@ -170,6 +170,32 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(combine(own, c))).toEqual([own.borderTop, c['::before|borderColor']]);
   });
 
+  it('folds legacy aliases with their standard property (M2)', () => {
+    const { sx } = setup();
+    const wordWrap = sx({ wordWrap: 'normal' });
+    const overflowWrap = sx({ overflowWrap: 'anywhere' });
+    expect(classes(combine(wordWrap, overflowWrap))).toEqual([overflowWrap.overflowWrap]);
+    expect(classes(combine(overflowWrap, wordWrap))).toEqual([wordWrap.overflowWrap]);
+
+    const gridGap = sx({ gridGap: '0px' });
+    const gap = sx({ gap: '16px' });
+    const rowGap = sx({ rowGap: '4px' });
+    const gridRowGap = sx({ gridRowGap: '9px' });
+    expect(classes(combine(gridGap, gap))).toEqual([gap.gap]);
+    expect(classes(combine(gap, gridGap))).toEqual([gridGap.gap]);
+    expect(classes(combine(gridRowGap, rowGap))).toEqual([rowGap.rowGap]);
+    expect(classes(combine(rowGap, gridRowGap))).toEqual([gridRowGap.rowGap]);
+    expect(classes(combine(gap, gridRowGap))).toEqual([gap.gap, gridRowGap.rowGap]);
+  });
+
+  it('folds -webkit-mask with the standard mask properties', () => {
+    const { sx } = setup();
+    const webkitMask = sx({ WebkitMask: 'none' });
+    const maskImage = sx({ maskImage: 'linear-gradient(red, red)' });
+    expect(classes(combine(webkitMask, maskImage))).toEqual([webkitMask.mask, maskImage.maskImage]);
+    expect(classes(combine(maskImage, webkitMask))).toEqual([webkitMask.mask]);
+  });
+
   it('mergeProps mixes strings, falsy values and handles', () => {
     const { sx } = setup();
     const h = sx({ color: 'red' });

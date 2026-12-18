@@ -170,13 +170,36 @@ type ItemChangesSubject<S extends string> = S extends string
 type ChangesSubject<K extends string> =
   true extends ItemChangesSubject<ListItems<K>> ? true : false;
 
+/** Aliases `sx()` keys by their standard property; mirrors `sx-aliases.ts`. */
+type SxAliases = {
+  wordWrap: 'overflowWrap';
+  gridGap: 'gap';
+  gridRowGap: 'rowGap';
+  gridColumnGap: 'columnGap';
+  WebkitBorderRadius: 'borderRadius';
+  WebkitBorderTopLeftRadius: 'borderTopLeftRadius';
+  WebkitBorderTopRightRadius: 'borderTopRightRadius';
+  WebkitBorderBottomRightRadius: 'borderBottomRightRadius';
+  WebkitBorderBottomLeftRadius: 'borderBottomLeftRadius';
+  WebkitMask: 'mask';
+  WebkitMaskImage: 'maskImage';
+  WebkitMaskRepeat: 'maskRepeat';
+  WebkitMaskPosition: 'maskPosition';
+  WebkitMaskClip: 'maskClip';
+  WebkitMaskOrigin: 'maskOrigin';
+  WebkitMaskSize: 'maskSize';
+  WebkitMaskComposite: 'maskComposite';
+};
+
+type StandardKey<K extends string> = K extends keyof SxAliases ? SxAliases[K] : K;
+
 /** `[key, value]` pairs of an entry: conditions flattened, pseudo-elements kept as `::name|property`. */
 type SxPairs<E, Pseudo extends string = ''> = {
   [K in keyof E & string]-?: K extends ConditionKey
     ? E[K] extends object
       ? SxPairs<E[K], K extends `@${string}` ? Pseudo : `${Pseudo}${ItemPseudo<ListItems<K>>}`>
       : never
-    : SxPair<Pseudo, K, SxLeaf<Exclude<E[K], undefined>>>;
+    : SxPair<Pseudo, StandardKey<K>, SxLeaf<Exclude<E[K], undefined>>>;
 }[keyof E & string];
 
 /** One pair per pseudo-element when a selector list names several. */

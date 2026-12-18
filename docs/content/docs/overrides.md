@@ -141,6 +141,23 @@ If a value can't be split per side (a lone `var()` that holds several values, mo
 
 `whiteSpace` and `textWrap` overlap the same way (both set `textWrapMode`), and `sx()` does not split them. A later one replaces the earlier one.
 
+### Legacy and vendor aliases
+
+Some properties have a second name. `sx()` keys them by the standard name, so they merge with it last-wins:
+
+| Written                                                                       | Keyed and emitted as                                |
+| ----------------------------------------------------------------------------- | --------------------------------------------------- |
+| `wordWrap`                                                                    | `overflowWrap`                                      |
+| `gridGap`, `gridRowGap`, `gridColumnGap`                                      | `gap`, `rowGap`, `columnGap`                        |
+| `WebkitBorderRadius`, `WebkitBorderTopLeftRadius`, …                          | `borderRadius`, `borderTopLeftRadius`, …            |
+| `WebkitMask`, `WebkitMaskImage`, `WebkitMaskSize`, … (other `mask` longhands) | keyed as `mask`, `maskImage`, …; emitted as written |
+
+`-webkit-mask*` stays prefixed in the CSS, because unprefixed `mask` needs Chromium 120 or later and `-webkit-mask-composite` takes different values. A prefixed fallback and the standard property can sit in the same entry (`{ WebkitMaskImage: x, maskImage: x }`); both are emitted.
+
+`pageBreakBefore`, `pageBreakAfter` and `pageBreakInside` are not rewritten, because `break-*` takes different values. They keep their own key, so they don't merge with `breakBefore` and the rest, and `sx()` logs a dev warning. Other vendor-prefixed properties are kept as written.
+
+Allowlists use the standard name too: a `wordWrap` handle fits `Styles<{ overflowWrap?: … }>`.
+
 ### Logical beats physical
 
 When overrides set both a physical property and its logical twin (`marginTop` and `marginBlockStart`), the logical one wins regardless of order. Last-wins does not apply to this pair. The merge never deletes across physical and logical, so nothing is lost in RTL or vertical writing modes.

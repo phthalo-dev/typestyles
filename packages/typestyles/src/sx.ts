@@ -14,11 +14,14 @@ import { isBoxShorthand, splitBoxShorthand } from './sx-split';
 import { SX_BRAND, type SxHandleRuntime } from './sx-brand';
 import { splitSxKey, sxKey } from './sx-keys';
 import { sxSubjectPseudo } from './sx-selectors';
+import { pageBreakReplacement, resolveSxAlias } from './sx-aliases';
 
 /** One `:not(#\#)` adds (1,0,0) specificity; repeated once per tier. */
 const SPECIFICITY_BUMP = ':not(#\\#)';
 
 type SxDeclaration = {
+  /** The camelCase property to emit; differs from the handle key's for a kept vendor alias. */
+  property: string;
   /** At-rule preludes, outermost first. */
   atRules: readonly string[];
   /** Nested selector keys, outermost first. */
@@ -44,10 +47,11 @@ function pushDeclaration(
     list = [];
     groups.set(prop, list);
   }
-  // Two declarations that emit to the same selector and at-rules: the later one
-  // wins, as in CSS (e.g. split `borderColor` then an explicit `borderTopColor`).
+  // Two declarations that emit the same property to the same selector and at-rules:
+  // the later one wins, as in CSS (e.g. split `borderColor` then an explicit
+  // `borderTopColor`). A prefixed fallback and its standard property both stay.
   const key = conditionKey(decl);
-  const existing = list.findIndex((d) => conditionKey(d) === key);
+  const existing = list.findIndex((d) => d.property === decl.property && conditionKey(d) === key);
   if (existing !== -1) list.splice(existing, 1);
   list.push(decl);
 }
@@ -61,6 +65,15 @@ function warnIfImportant(prop: string, value: string | number): void {
     `sx(): \`${prop}: ${value}\` uses !important, which opts \`${prop}\` out of last-wins, as ` +
       `in plain CSS: it beats every later override of that property (and its longhands) ` +
       `unless the later one is !important too.`,
+  );
+}
+
+function warnIfPageBreak(prop: string): void {
+  const replacement = pageBreakReplacement(prop);
+  if (!replacement) return;
+  devWarnOnce(
+    `sx(): \`${prop}\` is a legacy alias of \`${replacement}\` with different values, so sx() ` +
+      `keeps it as written and it does not merge with \`${replacement}\`. Prefer \`${replacement}\`.`,
   );
 }
 
@@ -106,11 +119,17 @@ function collectDeclarations(
 
     const primitive = value as string | number;
     warnIfImportant(prop, primitive);
+    warnIfPageBreak(prop);
     if (isBoxShorthand(prop) && (typeof value === 'string' || typeof value === 'number')) {
       const split = splitBoxShorthand(prop, primitive);
       if (split) {
         for (const [longhand, longValue] of Object.entries(split)) {
-          pushDeclaration(groups, sxKey(pseudo, longhand), { atRules, nested, value: longValue });
+          pushDeclaration(groups, sxKey(pseudo, longhand), {
+            property: longhand,
+            atRules,
+            nested,
+            value: longValue,
+          });
         }
         continue;
       }
@@ -119,17 +138,26 @@ function collectDeclarations(
           `shorthand is kept. A later override that sets any border side replaces all of it.`,
       );
     }
-    pushDeclaration(groups, sxKey(pseudo, prop), { atRules, nested, value: primitive });
+    const alias = resolveSxAlias(prop);
+    pushDeclaration(groups, sxKey(pseudo, alias.key), {
+      property: alias.emit,
+      atRules,
+      nested,
+      value: primitive,
+    });
   }
 }
 
 /** `key` is the handle key, so a pseudo-element property never shares a class with the element's. */
 function sxClassName(cfg: ClassNamingConfig, key: string, decls: SxDeclaration[]): string {
   const scope = cfg.scopeId ? { scope: cfg.scopeId } : {};
+  const { property } = splitSxKey(key);
   const only = decls.length === 1 ? decls[0] : undefined;
-  const unconditioned = only && only.atRules.length === 0 && only.nested.length === 0;
+  const unconditioned =
+    only && only.atRules.length === 0 && only.nested.length === 0 && only.property === property;
   // A conditional property hashes its whole condition set, so every entry that
-  // shares the class also shares the same rules in the same order.
+  // shares the class also shares the same rules in the same order. A kept vendor
+  // alias hashes the property it emits.
   const payload = stableSerialize(
     unconditioned
       ? { ...scope, kind: 'sx', property: key, value: only.value }
@@ -137,7 +165,11 @@ function sxClassName(cfg: ClassNamingConfig, key: string, decls: SxDeclaration[]
           ...scope,
           kind: 'sx',
           property: key,
-          conditions: decls.map((d) => [d.atRules, d.nested, d.value]),
+          conditions: decls.map((d) =>
+            d.property === property
+              ? [d.atRules, d.nested, d.value]
+              : [d.atRules, d.nested, d.value, d.property],
+          ),
         },
   );
   const className = `${cfg.prefix}-sx-${hashString(payload)}`;
@@ -145,15 +177,21 @@ function sxClassName(cfg: ClassNamingConfig, key: string, decls: SxDeclaration[]
   return className;
 }
 
-function sxRule(className: string, prop: string, tier: number, decl: SxDeclaration): CSSRule {
+function sxRule(
+  className: string,
+  keyProperty: string,
+  tier: number,
+  decl: SxDeclaration,
+): CSSRule {
   const bump = SPECIFICITY_BUMP.repeat(tier);
   // Inside an at-rule the class repeats once more, so it beats the same
   // property's unconditioned rule regardless of order.
   const base =
     decl.atRules.length > 0 ? `.${className}.${className}${bump}` : `.${className}${bump}`;
   const selector = resolveSelectorChain(base, decl.nested);
-  let key = selector;
-  let css = `${selector} { ${formatDeclaration(prop, decl.value)}; }`;
+  // Sheet dedupe is by key: a kept vendor alias shares the selector with its standard property.
+  let key = decl.property === keyProperty ? selector : `${selector}\u0001${decl.property}`;
+  let css = `${selector} { ${formatDeclaration(decl.property, decl.value)}; }`;
   for (const at of [...decl.atRules].reverse()) {
     key = `${at}:${key}`;
     css = `${at} { ${css} }`;

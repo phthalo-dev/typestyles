@@ -107,6 +107,22 @@ const ownBlockedPseudoOk: StylesWithout<{ color: unknown }> = pseudo.beforeColor
 const pseudoBlocked: StylesWithout<{ '::before': unknown }> = pseudo.beforeWidth;
 const typedPseudo: SxHandle<{ '::before': { color: 'red' } }> = pseudo.beforeColor;
 
+// Aliases are recorded under the standard property, as `sx()` keys them.
+const alias = sx({
+  wordWrap: { wordWrap: 'normal' },
+  gridGap: { gridGap: 8 },
+  webkitMask: { WebkitMaskImage: 'none' },
+});
+const aliasOk: Styles<{ overflowWrap?: 'normal'; gap?: 8; maskImage?: string }> = [
+  alias.wordWrap,
+  alias.gridGap,
+  alias.webkitMask,
+];
+// @ts-expect-error — `gridGap` is `gap`, which is blocked
+const aliasBlocked: StylesWithout<{ gap: unknown }> = alias.gridGap;
+// @ts-expect-error — `wordWrap` is recorded as `overflowWrap`
+const aliasAsWritten: Styles<{ wordWrap?: string }> = alias.wordWrap;
+
 // Selectors that style another element are rejected.
 sx({
   // @ts-expect-error — a child is another element
@@ -158,6 +174,9 @@ sx({
 });
 
 export {
+  aliasOk,
+  aliasBlocked,
+  aliasAsWritten,
   listOk,
   listBad,
   pseudoAsOwn,

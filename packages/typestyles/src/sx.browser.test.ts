@@ -202,4 +202,53 @@ describe('sx() override cascade in Chromium', () => {
       expect(getComputedStyle(el, '::before').marginTop).toBe('3px');
     });
   });
+
+  describe('property aliases (M2)', () => {
+    it('wordWrap and overflowWrap are last-wins in either insertion order', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      // overflowWrap is inserted first, wordWrap later.
+      const early = ts.sx({ anywhere: { overflowWrap: 'anywhere' } });
+      const late = ts.sx({ normal: { wordWrap: 'normal' } });
+      expect(cs(mergeProps('', late.normal, early.anywhere).className).overflowWrap).toBe(
+        'anywhere',
+      );
+      expect(cs(mergeProps('', early.anywhere, late.normal).className).overflowWrap).toBe('normal');
+
+      reset();
+      // Now wordWrap is inserted first.
+      const early2 = ts.sx({ normal: { wordWrap: 'normal' } });
+      const late2 = ts.sx({ anywhere: { overflowWrap: 'anywhere' } });
+      expect(cs(mergeProps('', late2.anywhere, early2.normal).className).overflowWrap).toBe(
+        'normal',
+      );
+      expect(cs(mergeProps('', early2.normal, late2.anywhere).className).overflowWrap).toBe(
+        'anywhere',
+      );
+    });
+
+    it('gridGap and gap are last-wins in either order', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const o = ts.sx({ gridGap: { gridGap: '0px' }, gap: { gap: '16px' } });
+      expect(cs(mergeProps('', o.gridGap, o.gap).className).rowGap).toBe('16px');
+      expect(cs(mergeProps('', o.gap, o.gridGap).className).rowGap).toBe('0px');
+    });
+
+    it('gridRowGap and rowGap are last-wins in either order', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const early = ts.sx({ rowGap: { rowGap: '4px' } });
+      const late = ts.sx({ gridRowGap: { gridRowGap: '9px' } });
+      expect(cs(mergeProps('', late.gridRowGap, early.rowGap).className).rowGap).toBe('4px');
+      expect(cs(mergeProps('', early.rowGap, late.gridRowGap).className).rowGap).toBe('9px');
+    });
+
+    it('a later maskImage beats an earlier WebkitMask', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const early = ts.sx({ image: { maskImage: 'linear-gradient(red, red)' } });
+      const late = ts.sx({ none: { WebkitMask: 'none' } });
+      expect(cs(mergeProps('', late.none, early.image).className).maskImage).toBe(
+        'linear-gradient(rgb(255, 0, 0), rgb(255, 0, 0))',
+      );
+      expect(cs(mergeProps('', early.image, late.none).className).maskImage).toBe('none');
+    });
+  });
 });
