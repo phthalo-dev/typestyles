@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vite-plus/test';
-import { build, createLogger, type Logger, type ResolvedConfig } from 'vite';
+import { build, createLogger, createServer, type Logger, type ResolvedConfig } from 'vite';
 import {
   discoverDefaultExtractModules,
   extractNamespaces,
@@ -962,6 +962,44 @@ tokens.create('vite-built', { ink: '#b31415' });`,
       expect(html).not.toContain('href="/typestyles.css"');
       expect(warnings.join('\n')).not.toContain("doesn't exist at build time");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves fresh /typestyles.css in dev after a style module changes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'typestyles-vite-dev-'));
+    const entry = join(dir, 'src/typestyles-entry.ts');
+    const writeEntry = (ink: string) =>
+      writeFileSync(
+        entry,
+        `import { createTokens } from 'typestyles';
+const tokens = createTokens();
+tokens.create('vite-dev', { ink: '${ink}' });`,
+      );
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    writeEntry('#111111');
+
+    const mod = await import('./index');
+    const server = await createServer({
+      configFile: false,
+      root: dir,
+      logLevel: 'silent',
+      plugins: [mod.default()],
+      server: { port: 0, strictPort: false },
+    });
+    try {
+      await server.listen();
+      const url = new URL('/typestyles.css', server.resolvedUrls!.local[0]).href;
+      expect(await (await fetch(url)).text()).toContain('#111111');
+
+      writeEntry('#222222');
+      server.watcher.emit('change', entry);
+
+      const css = await (await fetch(url)).text();
+      expect(css).toContain('#222222');
+      expect(css).not.toContain('#111111');
+    } finally {
+      await server.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
