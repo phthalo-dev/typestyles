@@ -10,7 +10,9 @@
  * `paddingBlock`); logical shorthands cover logical longhands only.
  *
  * Property names are camelCase, as used in style objects. No imports, and no
- * top-level work: the table is built on first use, so it tree-shakes away.
+ * top-level work: the table is built on first use. That saves start-up CPU, not
+ * bytes, for `mergeProps` / `combine` users, who import this module to fold
+ * handles; only bundles that import neither drop it.
  */
 
 export type PropertyTier = 1 | 2 | 3 | 4 | 5 | 6;
@@ -29,7 +31,7 @@ function borderSide(side: string): readonly [string, readonly string[]] {
 /**
  * Direct children only; transitive coverage is derived below. Built on first
  * use: bundlers cannot prove the spreads and helper calls pure, so a top-level
- * table would survive tree-shaking in bundles that never call `sx()`.
+ * table would survive tree-shaking even in `cx`-only bundles.
  */
 function buildChildren(): Record<string, readonly string[]> {
   return {

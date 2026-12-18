@@ -3,7 +3,7 @@ title: Overrides and precedence
 description: Override a component's styles from a call site with sx(), with a deterministic winner and typed allowlists
 ---
 
-A component's styles and a call site's overrides can set the same property. With plain class strings, the winner depends on cascade layer and then on rule order, and rule order depends on import order (or, in `runtime` / `hybrid` mode, on which route loaded first). `sx()` removes that dependence: an override wins over component styles, and overrides merge per property, last one wins.
+A component's styles and a call site's overrides can set the same property. With plain class strings, the winner depends on cascade layer and then on rule order, and rule order depends on import order (or, in `runtime` / `hybrid` mode, on which route loaded first). `sx()` removes that dependence: an override wins over component styles, and overrides merge per property, last one wins. One exception is by design: a logical property beats its physical twin whatever the order (see [Logical beats physical](#logical-beats-physical)).
 
 ## Declare overrides with `sx()`
 
@@ -39,7 +39,9 @@ mergeProps(button(), [local.flush, isActive && local.emphasis]);
 
 Handles go to [`mergeProps`](/docs/api-reference#mergepropsresult-classnames) and [`combine`](/docs/api-reference#combineparts), next to the strings and recipe results they already take. A handle can be a single handle, a falsy value, or an array of those (nested arrays are fine). Recipe `data-*` attributes are kept.
 
-`sx()` registers its CSS when it is called, like `style()`, so it is included in SSR and in build extraction. Under the `build` mode there is no runtime CSS work.
+`sx()` registers its CSS when it is called, like `style()`, so it is included in SSR and in build extraction. Under the `build` mode, inserting rules is a no-op in the browser, but `sx()` still runs there: each call hashes and serializes its entries to build the handles. The `compile: true` transform rewrites `recipe()` calls only; it does not transform `sx()`.
+
+The shorthand table that `sx()` and the merge use is built on first use, so a bundle that imports only `cx` doesn't carry it. `mergeProps` and `combine` import it to fold handles, so any bundle that uses either ships the table code (about 2.2 KB gzipped), even if it never calls `sx()`.
 
 ## How an override beats component styles
 
@@ -58,7 +60,7 @@ Overrides from a design-system package and from an app (different `scopeId`, dif
 
 ## How overrides resolve against each other
 
-`mergeProps()` and `combine()` fold handles left to right into one map from property to classes. A later handle that sets a property replaces the earlier one.
+`mergeProps()` and `combine()` fold handles left to right into one map from property to classes. A later handle that sets a property replaces the earlier one. Two exceptions: a logical property beats its physical twin in either order ([below](#logical-beats-physical)), and an `!important` value beats later normal values ([`!important`](#important)).
 
 ```ts
 const a = sx({ x: { color: 'red', '&:hover': { color: 'darkred' } } }).x;
@@ -179,7 +181,7 @@ type CardProps = { sx?: StylesWithout<{ display: unknown; position: unknown }> }
 - **No dynamic values.** `sx()` is module scope only, so it can be extracted. For per-instance values use [`createVar()` and `assignVars()`](/docs/dynamic-styles).
 - **No inline objects at the call site.** `sx={{ marginBlock: 0 }}` isn't supported; declare it with `sx()` first.
 - **A generic forward doesn't compile.** `<P extends A>(h: SxHandle<P>): Styles<A>` is rejected. Annotate the prop as `Styles<A>` directly.
-- **Type errors on rejected handles are verbose.** Look for the property name in the message.
+- **Type errors on rejected handles don't name the property.** TypeScript reports the mismatch against the array arm of `Styles`, so the message reads like `missing the following properties from type 'readonly Styles<…>[]': length, concat, join, …`. To see which property or value is rejected, assign the handle to a variable annotated with `SxHandle` and the same record as the prop, for example `const h: SxHandle<{ marginBlock?: 0 | 8 }> = more.huge;`. That error names the property and the value (`The types of '[SX_PROPS].marginBlock' are incompatible … Type '64' is not assignable to type '0 | 8 | undefined'`).
 - **Responsive object values** (`{ base, md }`) work at runtime, but the `CSSProperties` type doesn't accept them yet.
 
 ## `override()` vs `sx()`

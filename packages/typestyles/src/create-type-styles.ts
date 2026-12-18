@@ -70,8 +70,11 @@ export type TypeStylesApi<
   hash: HashFn<L>;
   /**
    * Override handles for `mergeProps` / `combine`, one per named entry. Rules are always
-   * unlayered and outrank recipe styles, so a later handle wins per property.
-   * Type a component's override prop with `Styles<Allowed>` or `StylesWithout<Disallowed>`.
+   * unlayered and outrank recipe styles, so a later handle wins per property, with one
+   * exception by design: a logical property (`marginBlockStart`) beats its physical twin
+   * (`marginTop`) whatever the order. An `!important` value also beats later normal ones, as
+   * in CSS. Type a component's override prop with `Styles<Allowed>` or
+   * `StylesWithout<Disallowed>`.
    *
    * @example
    * ```ts
