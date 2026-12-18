@@ -263,6 +263,22 @@ describe('sx()', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('warns once per property and value when a value uses !important', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sx } = sxFor();
+    const { a } = sx({ a: { margin: '0px !important', '&:hover': { color: 'red!important' } } });
+    sx({ b: { margin: '0px !important' } });
+    sx({ c: { margin: '4px' } });
+    expect(a.margin).toMatch(/^app-sx-/);
+    expect(getRegisteredCss()).toContain('margin: 0px !important;');
+    const messages = warn.mock.calls.map((c) => String(c[0]));
+    const important = messages.filter((m) => m.includes('!important'));
+    expect(important).toHaveLength(2);
+    expect(important[0]).toContain('`margin: 0px !important`');
+    expect(important[0]).toContain('last-wins');
+    expect(important[1]).toContain('`color: red!important`');
+  });
+
   it('does not share a conditional class with an unconditional one', () => {
     const { sx } = sxFor();
     const { a, b } = sx({

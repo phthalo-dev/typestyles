@@ -121,6 +121,20 @@ If a value can't be split per side (a lone `var()` that holds several values, mo
 
 When overrides set both a physical property and its logical twin (`marginTop` and `marginBlockStart`), the logical one wins regardless of order. Last-wins does not apply to this pair. The merge never deletes across physical and logical, so nothing is lost in RTL or vertical writing modes.
 
+### `!important`
+
+`!important` in an override works as it does in plain CSS: an important declaration beats every normal declaration of that property, whatever the order. It takes the property (and the longhands it covers) out of last-wins:
+
+```ts
+const o = sx({ reset: { margin: '0px !important' }, top: { marginTop: 8 } });
+
+mergeProps(base, o.reset, o.top); // margin-top stays 0, as in CSS
+```
+
+A later override wins only if it uses `!important` too. `sx()` logs a dev warning for each `!important` value.
+
+Cascade layers flip for important declarations: an `!important` inside a design system's `@layer` beats an unlayered `!important`. Override rules are unlayered, so no `sx` override can beat a layered `!important`.
+
 ## The `sx` prop pattern
 
 A component declares which overrides it accepts with `Styles<Allowed>`. A handle fits if every property it sets is in `Allowed` and its literal values fit that property's type. Values stay literal because `sx()` records them (`marginBlock: 0` stays `0`).

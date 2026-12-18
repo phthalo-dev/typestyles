@@ -50,6 +50,18 @@ function pushDeclaration(
   list.push(decl);
 }
 
+const IMPORTANT_RE = /!\s*important/i;
+
+/** `!important` beats every normal declaration of the property, whatever the merge order. */
+function warnIfImportant(prop: string, value: string | number): void {
+  if (typeof value !== 'string' || !IMPORTANT_RE.test(value)) return;
+  devWarnOnce(
+    `sx(): \`${prop}: ${value}\` uses !important, which opts \`${prop}\` out of last-wins, as ` +
+      `in plain CSS: it beats every later override of that property (and its longhands) ` +
+      `unless the later one is !important too.`,
+  );
+}
+
 /** Group every declaration by camelCase property, whatever its nesting. */
 function collectDeclarations(
   properties: CSSProperties,
@@ -70,6 +82,7 @@ function collectDeclarations(
     }
 
     const primitive = value as string | number;
+    warnIfImportant(prop, primitive);
     if (isBoxShorthand(prop) && (typeof value === 'string' || typeof value === 'number')) {
       const split = splitBoxShorthand(prop, primitive);
       if (split) {
