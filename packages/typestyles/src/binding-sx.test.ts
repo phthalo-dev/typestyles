@@ -99,7 +99,10 @@ describe('sx handles in mergeProps / combine', () => {
     const old = { [SX_BRAND]: true, color: 'x' } as unknown as SxHandleRuntime;
     expect(classes(mergeProps('y', old, a))).toEqual(['y', `${a.base}-1`]);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain('sx()');
+    expect(warn).toHaveBeenCalledWith(
+      '[typestyles] sx(): skipped an sx handle with no base class. It comes from another ' +
+        'version of typestyles; use handles from one typestyles copy.',
+    );
   });
 
   it('mergeProps mixes strings, falsy values and handles', () => {

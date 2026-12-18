@@ -228,6 +228,37 @@ describe('sx() override cascade in Chromium', () => {
     expect(s.marginBottom).toBe('16px');
   });
 
+  it('an earlier `#root &` handle does not beat a later plain handle', () => {
+    const ts = createTypeStyles({ scopeId: 'app' });
+    // plain is inserted first, so on a specificity tie the ID handle would win.
+    const { plain } = ts.sx({ plain: { color: 'green' } });
+    const { id } = ts.sx({ id: { '#root &': { color: 'red' } } });
+    flushSync();
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.append(root);
+    const el = document.createElement('div');
+    root.append(el);
+    el.className = combine(id, plain).className;
+    expect(getComputedStyle(el).color).toBe(GREEN);
+    el.className = combine(plain, id).className;
+    expect(getComputedStyle(el).color).toBe(RED);
+  });
+
+  describe('vendor pseudos', () => {
+    it('the element colour applies next to a vendor pseudo-element', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const { p } = ts.sx({ p: { color: 'green', '&::-moz-placeholder': { color: 'red' } } });
+      expect(cs(mergeProps('', p).className).color).toBe(GREEN);
+    });
+
+    it('a vendor item in a list does not drop the other items', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const { p } = ts.sx({ p: { '&, &::-moz-placeholder': { color: 'green' } } });
+      expect(cs(mergeProps('', p).className).color).toBe(GREEN);
+    });
+  });
+
   describe('pseudo-elements and other elements', () => {
     it('a ::before width and an element width both apply in either order', () => {
       const ts = createTypeStyles({ scopeId: 'app' });

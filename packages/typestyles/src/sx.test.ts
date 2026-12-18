@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vite-plus/test';
 import { createSxFn } from './sx';
 import { isSxHandle } from './sx-brand';
+import { wrapIdContexts } from './sx-selectors';
 import { createTypeStyles } from './create-type-styles';
 import { colorModes } from './color-modes';
 import { getRegisteredCss, getRegisteredCssForSourceMap, reset } from './sheet';
@@ -285,5 +286,159 @@ describe('sx()', () => {
       expect(getRegisteredCss()).toContain('color: red;');
       expect(warn).not.toHaveBeenCalled();
     });
+  });
+
+  describe('ID selectors', () => {
+    it.each([
+      ['#root &', ':where(#root) &'],
+      ['#app .dark &', ':where(#app) .dark &'],
+      ['#app > .dark &:hover', ':where(#app) > .dark &:hover'],
+      ['.x:not(#a) &', ':where(.x:not(#a)) &'],
+      ['.dark &', '.dark &'],
+      ['[data-x="#a"] &', '[data-x="#a"] &'],
+      [':where(#a) &', ':where(#a) &'],
+      ['&:hover', '&:hover'],
+      ['&#x', '&#x'],
+    ])('wrapIdContexts(`%s`) is `%s`', (item, expected) => {
+      expect(wrapIdContexts(item)).toBe(expected);
+    });
+
+    it('emits an ID context inside :where()', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { '#root &': { color: 'red' } } });
+      const list = positions(a.base).map((p) => `:where(#root) ${p}`);
+      expect(cssRules()).toEqual([`${list.join(', ')} { color: red; }`]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each(['&#x', '&:not(#x)', '.dark &#x:hover'])(
+      'warns once for an ID on the element (`%s`) and still emits',
+      (key) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { sx } = sxFor();
+        const { a } = sx({ a: { [key]: { color: 'red' } } });
+        expect(getRegisteredCss()).toContain('color: red;');
+        expect(getRegisteredCss()).toContain(`.${a.base}-4`);
+        const messages = warn.mock.calls.map((c) => String(c[0]));
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain(`\`${key}\``);
+        expect(messages[0]).toContain('ID selector');
+      },
+    );
+  });
+
+  describe('vendor pseudos', () => {
+    it('emits a vendor pseudo as one rule per position after the main rules', () => {
+      const { sx } = sxFor();
+      const { p } = sx({ p: { '&::-moz-placeholder': { color: 'red' }, color: 'blue' } });
+      expect(cssRules()).toEqual([
+        `${positions(p.base).join(', ')} { color: blue; }`,
+        ...positions(p.base, '::-moz-placeholder').map((s) => `${s} { color: red; }`),
+      ]);
+      for (const rule of cssRules()) {
+        if (rule.includes('-moz-')) expect(rule).not.toContain(',');
+      }
+    });
+
+    it('splits a vendor item out of a mixed list', () => {
+      const { sx } = sxFor();
+      const { p } = sx({ p: { '&::placeholder, :-ms-input-placeholder': { color: 'red' } } });
+      expect(cssRules()).toEqual([
+        `${positions(p.base, '::placeholder').join(', ')} { color: red; }`,
+        ...positions(p.base, ':-ms-input-placeholder').map((s) => `${s} { color: red; }`),
+      ]);
+    });
+
+    it('keeps the at-rule and parent selector of a vendor pseudo', () => {
+      const { sx } = sxFor();
+      const { p } = sx({
+        p: { '@media (min-width: 1px)': { '&:hover': { '&::-webkit-scrollbar': { width: 0 } } } },
+      });
+      expect(cssRules()).toEqual(
+        positions(p.base, ':hover::-webkit-scrollbar').map(
+          (s) => `@media (min-width: 1px) { ${s} { width: 0; } }`,
+        ),
+      );
+    });
+  });
+
+  describe('same selector twice in one entry', () => {
+    it('`&` after the declarations wins, as in CSS', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { color: 'blue', width: 1, '&': { color: 'red' } } });
+      const list = positions(a.base).join(', ');
+      expect(cssRules()).toEqual([
+        `${list} { color: blue; width: 1px; }`,
+        `${list} { color: red; }`,
+      ]);
+    });
+
+    it('`&:hover` and `:hover` are both emitted in source order, also inside an at-rule', () => {
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&:hover': { color: 'red' },
+          ':hover': { color: 'blue' },
+          '@media (min-width: 1px)': { '&:hover': { color: 'red' }, ':hover': { color: 'blue' } },
+        },
+      });
+      const list = positions(a.base, ':hover').join(', ');
+      expect(cssRules()).toEqual([
+        `${list} { color: red; }`,
+        `${list} { color: blue; }`,
+        `@media (min-width: 1px) { ${list} { color: red; } }`,
+        `@media (min-width: 1px) { ${list} { color: blue; } }`,
+      ]);
+    });
+
+    it('re-registering an entry with a repeated selector adds no rules', () => {
+      const { sx } = sxFor();
+      const entry = { color: 'blue', '&': { color: 'red' } };
+      sx({ a: entry });
+      sx({ a: { ...entry } });
+      expect(cssRules()).toHaveLength(2);
+    });
+
+    it('merges a key that cleaning makes equal to a later key', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&:hover, & span': { margin: 0, color: 'red' },
+          '&:hover': { marginTop: 4, width: 1, margin: 2 },
+        },
+      });
+      expect(cssRules()).toEqual([
+        `${positions(a.base, ':hover').join(', ')} { color: red; margin-top: 4px; width: 1px; margin: 2px; }`,
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('merges nested keys of the two objects instead of replacing them', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&:hover, & span': { '&::before': { content: '"a"' } },
+          '&:hover': { '&::before': { width: 1 } },
+        },
+      });
+      expect(cssRules()).toEqual([
+        `${positions(a.base, ':hover::before').join(', ')} { content: "a"; width: 1px; }`,
+      ]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('checks a nested key against every item of its parent list', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sx } = sxFor();
+    const { a } = sx({ a: { '&, &::before': { '&:hover': { color: 'red' } } } });
+    const hover = positions(a.base, ':hover');
+    const before = positions(a.base, '::before:hover');
+    const list = hover.flatMap((h, i) => [h, at(before, i)]);
+    expect(cssRules()).toEqual([`${list.join(', ')} { color: red; }`]);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
