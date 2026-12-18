@@ -1,5 +1,5 @@
 import { keyframes } from 'typestyles';
-import { designTokens as t } from '@examples/design-system';
+import { designTokens as t } from '@var-ui/core';
 import { recipe } from './typestyles';
 
 const narrow = '@media (max-width: 768px)';
@@ -10,9 +10,13 @@ const calm = '@media (prefers-reduced-motion: reduce)';
 /** Fluid hero scale — tight on mobile, generous on desktop, never sub-readable. */
 const heroTitleSize = 'clamp(2.4rem, 4.6vw + 0.9rem, 4.25rem)';
 
+/** Editorial serif for the homepage headline and prose (loaded by the page; docs use the kit's fonts). */
+const serif =
+  '"Fraunces", "Iowan Old Style", "Apple Garamond", Baskerville, "Palatino Linotype", Palatino, Georgia, serif';
+
 /** Proportional reading face for prose; mono stays for code, labels, and UI chrome. */
 const prose = {
-  fontFamily: t.fontFamily.display,
+  fontFamily: serif,
   fontStyle: 'normal',
   fontWeight: t.fontWeight.normal,
   fontOpticalSizing: 'auto',
@@ -62,9 +66,9 @@ const chunkyButton = (fg: string) =>
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: t.space[2],
+    gap: t.space.xs,
     minHeight: '48px',
-    paddingInline: t.space[5],
+    paddingInline: t.space.lg,
     fontFamily: t.fontFamily.mono,
     fontSize: t.fontSize.md,
     fontWeight: t.fontWeight.bold,
@@ -215,39 +219,47 @@ export const home = recipe({
   ] as const,
   styles: {
     base: {
+      /** The kit's marketing shell is `bleed`, so the page owns its width and gutters. */
       page: {
+        boxSizing: 'border-box',
+        width: '100%',
+        maxWidth: 'min(1120px, 100%)',
+        marginInline: 'auto',
+        padding: t.space.xxxl,
         color: ink,
+        minWidth: 0,
+        [narrow]: { padding: `${t.space.lg} ${t.space.md}` },
       },
 
       /* ───────────── Hero ───────────── */
       hero: {
         display: 'grid',
-        gap: t.space[8],
-        paddingTop: t.space[8],
-        paddingBottom: t.space[12],
+        gap: t.space.xxxl,
+        paddingTop: t.space.xxxl,
+        paddingBottom: t.space.xxxxl,
         [wide]: {
           gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 0.95fr)',
-          gap: t.space[12],
+          gap: t.space.xxxxl,
           alignItems: 'start',
-          paddingTop: t.space[12],
+          paddingTop: t.space.xxxxl,
           paddingBottom: '96px',
         },
         [narrow]: {
-          gap: t.space[5],
-          paddingTop: t.space[4],
+          gap: t.space.lg,
+          paddingTop: t.space.md,
         },
       },
       heroCopy: {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-start',
-        gap: t.space[5],
+        gap: t.space.lg,
         minWidth: 0,
         /* On phones the specimen slots in right under the headline. */
         [narrow]: { display: 'contents' },
       },
       title: {
-        fontFamily: t.fontFamily.display,
+        fontFamily: serif,
         fontStyle: 'italic',
         fontSize: heroTitleSize,
         fontWeight: t.fontWeight.bold,
@@ -301,8 +313,8 @@ export const home = recipe({
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: t.space[3],
-        marginTop: t.space[2],
+        gap: t.space.sm,
+        marginTop: t.space.xs,
         width: '100%',
         [narrow]: { order: 4, marginTop: 0 },
       },
@@ -320,7 +332,7 @@ export const home = recipe({
         margin: 0,
         display: 'flex',
         alignItems: 'center',
-        paddingInline: t.space[4],
+        paddingInline: t.space.md,
         whiteSpace: 'nowrap',
         overflowX: 'auto',
         fontFamily: t.fontFamily.mono,
@@ -329,14 +341,14 @@ export const home = recipe({
         '&::before': {
           content: '"$"',
           color: t.color.text.secondary,
-          marginRight: t.space[2],
+          marginRight: t.space.xs,
           userSelect: 'none',
         },
         '& code': { font: 'inherit', background: 'none', padding: 0 },
       },
       installCopy: {
         ...monoLabel,
-        paddingInline: t.space[3],
+        paddingInline: t.space.sm,
         borderTop: 0,
         borderRight: 0,
         borderBottom: 0,
@@ -353,7 +365,7 @@ export const home = recipe({
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'flex-start',
-        gap: t.space[3],
+        gap: t.space.sm,
         [narrow]: {
           order: 5,
           width: '100%',
@@ -378,15 +390,15 @@ export const home = recipe({
         border: rule,
         backgroundColor: t.color.background.surface,
         boxShadow: `8px 8px 0 0 ${ink}`,
-        [narrow]: { order: 6, marginTop: t.space[4], boxShadow: `5px 5px 0 0 ${ink}` },
+        [narrow]: { order: 6, marginTop: t.space.md, boxShadow: `5px 5px 0 0 ${ink}` },
       },
       specimenBar: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: t.space[3],
-        paddingBlock: t.space[2],
-        paddingInline: t.space[4],
+        gap: t.space.sm,
+        paddingBlock: t.space.xs,
+        paddingInline: t.space.md,
         borderBottom: rule,
       },
       specimenCall: {
@@ -402,7 +414,7 @@ export const home = recipe({
         ...monoLabel,
         display: 'inline-flex',
         alignItems: 'center',
-        gap: t.space[1],
+        gap: t.space.xxs,
         color: t.color.text.secondary,
         flexShrink: 0,
         [narrow]: { display: 'none' },
@@ -419,7 +431,7 @@ export const home = recipe({
         display: 'grid',
         placeItems: 'center',
         minHeight: '120px',
-        padding: t.space[5],
+        padding: t.space.lg,
         fontFamily: t.fontFamily.mono,
         color: ink,
         backgroundColor: paper,
@@ -435,7 +447,7 @@ export const home = recipe({
         },
         '&[data-scheme="light"]': { colorScheme: 'light' },
         '&[data-scheme="dark"]': { colorScheme: 'dark' },
-        [narrow]: { minHeight: '132px', padding: t.space[5] },
+        [narrow]: { minHeight: '132px', padding: t.space.lg },
         [calm]: { transition: 'none' },
       },
       specimenControls: {
@@ -447,10 +459,10 @@ export const home = recipe({
         border: 0,
         margin: 0,
         paddingBlock: '6px',
-        paddingInline: t.space[4],
+        paddingInline: t.space.md,
         display: 'flex',
         alignItems: 'center',
-        gap: t.space[3],
+        gap: t.space.sm,
         minWidth: 0,
         '& + &': {
           borderTop: `1px solid color-mix(in oklch, ${t.color.border.default} 35%, transparent)`,
@@ -466,14 +478,14 @@ export const home = recipe({
       specimenOptions: {
         display: 'flex',
         flexWrap: 'wrap',
-        gap: t.space[1],
+        gap: t.space.xxs,
       },
       specimenOption: {
         position: 'relative',
         display: 'inline-flex',
         alignItems: 'center',
         minHeight: '28px',
-        paddingInline: t.space[3],
+        paddingInline: t.space.sm,
         fontFamily: t.fontFamily.mono,
         fontSize: t.fontSize.sm,
         border: '1px solid transparent',
@@ -510,8 +522,8 @@ export const home = recipe({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          paddingBlock: t.space[3],
-          paddingInline: t.space[4],
+          paddingBlock: t.space.sm,
+          paddingInline: t.space.md,
           color: ink,
           cursor: 'pointer',
           listStyle: 'none',
@@ -533,9 +545,9 @@ export const home = recipe({
         gridTemplateColumns: 'minmax(0, 1fr)',
         borderTop: rule,
         paddingBlock: '10px',
-        paddingInline: t.space[4],
+        paddingInline: t.space.md,
         display: 'grid',
-        gap: t.space[2],
+        gap: t.space.xs,
       },
       specimenLabel: {
         ...monoLabel,
@@ -543,20 +555,20 @@ export const home = recipe({
         color: t.color.text.secondary,
         display: 'flex',
         justifyContent: 'space-between',
-        gap: t.space[3],
+        gap: t.space.sm,
       },
       specimenPre: {
         ...codeText,
         fontSize: '12.5px',
         lineHeight: 1.6,
-        color: t.syntax.base,
+        color: t.color.code.base,
         maxWidth: '100%',
         '& code.hljs': { overflowX: 'auto' },
       },
       specimenRule: {
         display: 'none',
-        marginInline: `calc(-1 * ${t.space[2]})`,
-        paddingInline: t.space[2],
+        marginInline: `calc(-1 * ${t.space.xs})`,
+        paddingInline: t.space.xs,
         '&[data-active="true"]': {
           display: 'block',
           animation: `${ruleFlash} 900ms ease-out`,
@@ -604,10 +616,10 @@ export const home = recipe({
       },
       specimenDom: {
         borderTop: rule,
-        paddingBlock: t.space[3],
-        paddingInline: t.space[4],
+        paddingBlock: t.space.sm,
+        paddingInline: t.space.md,
         display: 'grid',
-        gap: t.space[2],
+        gap: t.space.xs,
       },
       specimenDomCode: {
         margin: 0,
@@ -644,7 +656,7 @@ export const home = recipe({
       section: {
         paddingBlock: '88px',
         borderTop: rule,
-        [narrow]: { paddingBlock: t.space[12] },
+        [narrow]: { paddingBlock: t.space.xxxxl },
       },
       /** Full-bleed tinted ground, bled to the viewport edges without widening the page. */
       sectionTinted: {
@@ -654,9 +666,9 @@ export const home = recipe({
       },
       sectionHead: {
         display: 'grid',
-        gap: t.space[3],
+        gap: t.space.sm,
         maxWidth: '44rem',
-        marginBottom: t.space[8],
+        marginBottom: t.space.xxxl,
       },
       kicker: {
         ...monoLabel,
@@ -664,7 +676,7 @@ export const home = recipe({
         color: t.color.text.secondary,
       },
       sectionTitle: {
-        fontFamily: t.fontFamily.display,
+        fontFamily: serif,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(1.875rem, 2.4vw + 1rem, 2.875rem)',
@@ -694,11 +706,11 @@ export const home = recipe({
       /* Source → stylesheet */
       io: {
         display: 'grid',
-        gap: t.space[3],
+        gap: t.space.sm,
         alignItems: 'stretch',
         [wide]: {
           gridTemplateColumns: 'minmax(0, 1.3fr) auto minmax(0, 1fr)',
-          gap: t.space[4],
+          gap: t.space.md,
         },
       },
       pane: {
@@ -740,9 +752,9 @@ export const home = recipe({
         display: 'flex',
         alignItems: 'baseline',
         justifyContent: 'space-between',
-        gap: t.space[3],
-        paddingBlock: t.space[2],
-        paddingInline: t.space[4],
+        gap: t.space.sm,
+        paddingBlock: t.space.xs,
+        paddingInline: t.space.md,
         borderBottom: rule,
       },
       paneName: {
@@ -768,16 +780,16 @@ export const home = recipe({
       panePre: {
         ...codeText,
         fontSize: '12.5px',
-        padding: t.space[4],
+        padding: t.space.md,
         overflowX: 'auto',
         '& code.hljs': { padding: 0, overflow: 'visible' },
-        [narrow]: { fontSize: '12px', paddingRight: t.space[8] },
+        [narrow]: { fontSize: '12px', paddingRight: t.space.xxxl },
       },
       cssRule: {
         display: 'block',
         borderLeft: '3px solid transparent',
-        marginLeft: `calc(-1 * ${t.space[4]})`,
-        paddingLeft: `calc(${t.space[4]} - 3px)`,
+        marginLeft: `calc(-1 * ${t.space.md})`,
+        paddingLeft: `calc(${t.space.md} - 3px)`,
         transition: 'opacity 200ms ease, border-color 200ms ease',
         '&[data-active="false"]': { opacity: 0.3 },
         '&[data-active="true"][data-variant-rule]': {
@@ -794,7 +806,7 @@ export const home = recipe({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: t.space[2],
+        gap: t.space.xs,
         ...monoLabel,
         color: t.color.text.secondary,
         [wide]: { flexDirection: 'column' },
@@ -817,15 +829,15 @@ export const home = recipe({
         fontSize: t.fontSize.md,
         fontStyle: 'italic',
         color: t.color.text.secondary,
-        margin: `${t.space[4]} 0 0`,
+        margin: `${t.space.md} 0 0`,
         maxWidth: '52rem',
       },
 
       ledger: {
         marginTop: '72px',
         display: 'grid',
-        gap: t.space[5],
-        paddingTop: t.space[5],
+        gap: t.space.lg,
+        paddingTop: t.space.lg,
         borderTop: rule,
       },
       ledgerTitle: {
@@ -836,16 +848,16 @@ export const home = recipe({
       ledgerList: {
         margin: 0,
         display: 'grid',
-        gap: t.space[8],
-        [wide]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: t.space[12] },
+        gap: t.space.xxxl,
+        [wide]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: t.space.xxxxl },
       },
       ledgerItem: {
         display: 'grid',
-        gap: t.space[2],
+        gap: t.space.xs,
         alignContent: 'start',
       },
       ledgerFigure: {
-        fontFamily: t.fontFamily.display,
+        fontFamily: serif,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(3rem, 4vw + 1.5rem, 4.75rem)',
@@ -872,11 +884,11 @@ export const home = recipe({
       /* Types: a mocked editor moment */
       types: {
         display: 'grid',
-        gap: t.space[8],
+        gap: t.space.xxxl,
         alignItems: 'center',
         [wide]: {
           gridTemplateColumns: 'minmax(0, 0.85fr) minmax(0, 1.15fr)',
-          gap: t.space[12],
+          gap: t.space.xxxxl,
         },
       },
       editor: {
@@ -889,8 +901,8 @@ export const home = recipe({
       editorBar: {
         display: 'flex',
         justifyContent: 'space-between',
-        paddingBlock: t.space[2],
-        paddingInline: t.space[4],
+        paddingBlock: t.space.xs,
+        paddingInline: t.space.md,
         borderBottom: rule,
         fontFamily: t.fontFamily.mono,
         fontSize: t.fontSize.sm,
@@ -901,10 +913,10 @@ export const home = recipe({
         ...codeText,
         fontSize: '15px',
         lineHeight: 1.7,
-        paddingBlock: t.space[5],
+        paddingBlock: t.space.lg,
         paddingInline: 0,
         display: 'grid',
-        color: t.syntax.base,
+        color: t.color.code.base,
         [narrow]: { fontSize: '13px' },
       },
       editorLine: {
@@ -912,7 +924,7 @@ export const home = recipe({
         gridTemplateColumns: '3.25em minmax(0, 1fr)',
         whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere',
-        paddingRight: t.space[4],
+        paddingRight: t.space.md,
       },
       lineNo: {
         color: t.color.text.secondary,
@@ -934,7 +946,7 @@ export const home = recipe({
       suggest: {
         position: 'relative',
         marginLeft: 'calc(3.25em + 8.5ch)',
-        marginBlock: `${t.space[1]} ${t.space[3]}`,
+        marginBlock: `${t.space.xxs} ${t.space.sm}`,
         width: 'min(22rem, calc(100% - 3.25em - 8.5ch - 16px))',
         border: rule,
         backgroundColor: t.color.background.elevated,
@@ -945,9 +957,9 @@ export const home = recipe({
       suggestItem: {
         display: 'flex',
         justifyContent: 'space-between',
-        gap: t.space[3],
+        gap: t.space.sm,
         paddingBlock: '3px',
-        paddingInline: t.space[3],
+        paddingInline: t.space.sm,
         color: ink,
       },
       suggestItemOn: {
@@ -959,7 +971,7 @@ export const home = recipe({
       },
       suggestFoot: {
         paddingBlock: '5px',
-        paddingInline: t.space[3],
+        paddingInline: t.space.sm,
         borderTop: `1px solid ${t.color.border.default}`,
         color: t.color.text.secondary,
         fontSize: '12px',
@@ -969,7 +981,7 @@ export const home = recipe({
       squiggle: {
         textDecorationLine: 'underline',
         textDecorationStyle: 'wavy',
-        textDecorationColor: t.color.danger.default,
+        textDecorationColor: t.color.tone.danger.foreground,
         textDecorationThickness: '2px',
         textUnderlineOffset: '5px',
         textDecorationSkipInk: 'none',
@@ -977,10 +989,10 @@ export const home = recipe({
       tsError: {
         display: 'block',
         marginLeft: '3.25em',
-        marginRight: t.space[4],
-        marginTop: t.space[2],
-        padding: `${t.space[2]} ${t.space[3]}`,
-        border: `${t.borderWidth.default} solid ${t.color.danger.default}`,
+        marginRight: t.space.md,
+        marginTop: t.space.xs,
+        padding: `${t.space.xs} ${t.space.sm}`,
+        border: `${t.borderWidth.default} solid ${t.color.tone.danger.foreground}`,
         borderLeftWidth: '4px',
         backgroundColor: t.color.background.elevated,
         color: ink,
@@ -990,18 +1002,18 @@ export const home = recipe({
         overflowWrap: 'anywhere',
       },
       tsErrorCode: {
-        color: t.color.danger.default,
+        color: t.color.tone.danger.foreground,
         fontWeight: t.fontWeight.bold,
       },
 
       /* Ship */
       ship: {
         display: 'grid',
-        gap: t.space[8],
+        gap: t.space.xxxl,
         alignItems: 'start',
         [wide]: {
           gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-          gap: t.space[12],
+          gap: t.space.xxxxl,
         },
       },
       shipList: {
@@ -1014,7 +1026,7 @@ export const home = recipe({
       },
       shipStack: {
         display: 'grid',
-        gap: t.space[5],
+        gap: t.space.lg,
         minWidth: 0,
       },
 
@@ -1032,15 +1044,15 @@ export const home = recipe({
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'baseline',
-        gap: `${t.space[1]} ${t.space[4]}`,
+        gap: `${t.space.xxs} ${t.space.md}`,
         margin: 0,
-        paddingBlock: t.space[6],
+        paddingBlock: t.space.xl,
         fontFamily: t.fontFamily.mono,
         fontSize: t.fontSize.sm,
         color: t.color.text.secondary,
         '& > * + *::before': {
           content: '"·"',
-          marginRight: t.space[4],
+          marginRight: t.space.md,
           color: t.color.text.secondary,
         },
       },
@@ -1069,7 +1081,7 @@ export const home = recipe({
         '& th, & td': {
           textAlign: 'left',
           verticalAlign: 'top',
-          padding: `${t.space[3]} ${t.space[4]}`,
+          padding: `${t.space.sm} ${t.space.md}`,
           borderBottom: `1px solid ${t.color.border.default}`,
         },
         '& tr:last-child > *': { borderBottom: 0 },
@@ -1099,7 +1111,7 @@ export const home = recipe({
         /* Phones: one card per tool, each cell labelled from its column header. */
         [phone]: {
           '& thead': { display: 'none' },
-          '& tbody': { display: 'grid', gap: t.space[4] },
+          '& tbody': { display: 'grid', gap: t.space.md },
           '& tr': {
             display: 'grid',
             border: rule,
@@ -1108,7 +1120,7 @@ export const home = recipe({
           '& tbody th': { borderBottom: rule },
           '& td': {
             display: 'block',
-            paddingBlock: t.space[2],
+            paddingBlock: t.space.xs,
           },
           '& td::before': {
             ...monoLabel,
@@ -1131,7 +1143,7 @@ export const home = recipe({
         fontSize: '1.0625rem',
         lineHeight: 1.6,
         color: t.color.text.secondary,
-        marginTop: t.space[5],
+        marginTop: t.space.lg,
         marginBottom: 0,
         maxWidth: '46rem',
         '& a': { color: ink, textUnderlineOffset: '3px' },
@@ -1140,8 +1152,8 @@ export const home = recipe({
       /* Closing: the one inverted, full-bleed band */
       closing: {
         display: 'grid',
-        gap: t.space[6],
-        marginTop: t.space[8],
+        gap: t.space.xl,
+        marginTop: t.space.xxxl,
         paddingBlock: '104px',
         color: bandInk,
         backgroundColor: band,
@@ -1151,7 +1163,7 @@ export const home = recipe({
         [narrow]: { paddingBlock: '72px' },
       },
       closingTitle: {
-        fontFamily: t.fontFamily.display,
+        fontFamily: serif,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: 'clamp(2.5rem, 5vw + 1rem, 5rem)',
@@ -1169,11 +1181,13 @@ export const home = recipe({
         color: `color-mix(in oklch, ${bandInk} 78%, ${band})`,
       },
       closingActions: {
+        /* The recipe button inherits its family (`fontFamily: 'inherit'`); the kit's body is sans. */
+        fontFamily: t.fontFamily.mono,
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: t.space[3],
-        marginTop: t.space[3],
+        gap: t.space.sm,
+        marginTop: t.space.sm,
         [narrow]: {
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr)',
@@ -1184,7 +1198,7 @@ export const home = recipe({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: t.space[2],
+        gap: t.space.xs,
         minHeight: '48px',
         textDecoration: 'none',
         boxShadow: `4px 4px 0 0 ${bandInk}`,
@@ -1209,7 +1223,7 @@ export const home = recipe({
         display: 'inline-flex',
         alignItems: 'center',
         minHeight: '48px',
-        paddingInline: t.space[4],
+        paddingInline: t.space.md,
         border: `1px dashed color-mix(in oklch, ${bandInk} 50%, transparent)`,
         fontFamily: t.fontFamily.mono,
         fontSize: t.fontSize.md,
@@ -1221,14 +1235,14 @@ export const home = recipe({
         flexWrap: 'wrap',
         alignItems: 'baseline',
         justifyContent: 'space-between',
-        gap: t.space[4],
-        paddingBlock: t.space[6],
+        gap: t.space.md,
+        paddingBlock: t.space.xl,
         fontFamily: t.fontFamily.mono,
         fontSize: t.fontSize.sm,
         color: t.color.text.secondary,
       },
       footerBrand: {
-        fontFamily: t.fontFamily.display,
+        fontFamily: serif,
         fontStyle: 'italic',
         fontWeight: t.fontWeight.bold,
         fontSize: t.fontSize.lg,
@@ -1238,7 +1252,7 @@ export const home = recipe({
       footerLinks: {
         display: 'flex',
         flexWrap: 'wrap',
-        gap: `${t.space[2]} ${t.space[5]}`,
+        gap: `${t.space.xs} ${t.space.lg}`,
         margin: 0,
         padding: 0,
         listStyle: 'none',

@@ -1,7 +1,10 @@
 ---
 import { home } from '../styles';
-import DocsLayout from '../layouts/DocsLayout.astro';
-import { getAllDocs } from '../lib/docs';
+import DocsMarketingPage from '@var-ui/docs/DocsMarketingPage';
+import { defaultThemeClassName } from '@var-ui/core';
+import KitSiteHead from '../components/KitSiteHead.astro';
+import { toKitTopNav } from '../lib/kitNav';
+import { getKitSearchItems } from '../lib/kitSearchItems';
 import { collectDemoCss } from '../lib/collectDemoCss';
 import { formatDemoCss } from '../lib/formatDemoCss';
 import { highlightDocCode } from '../lib/highlightDocCode';
@@ -12,8 +15,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const docs = await getAllDocs();
-const docsBySlug = Object.fromEntries(docs.map((doc) => [doc.slug, { slug: doc.slug, title: doc.title }]));
+const topNav = toKitTopNav();
+const searchItems = await getKitSearchItems();
 
 /**
  * The specimen and the "source → stylesheet" panes are not hand-written: the module below is
@@ -152,7 +155,26 @@ const integrations = [
 ];
 ---
 
-<DocsLayout docsBySlug={docsBySlug} hideDesktopSidebar mainVariant="landing">
+<DocsMarketingPage
+  title="typestyles - CSS-in-TypeScript"
+  themeClassName={defaultThemeClassName}
+  topNav={topNav}
+  searchItems={searchItems}
+  brand={{ heading: 'typestyles', href: '/' }}
+  bleed
+>
+  {/* Without a `brand` slot the kit renders an empty brand link (TODO(var-ui#310): fixed upstream; drop once @var-ui/docs is bumped). */}
+  <span slot="brand">typestyles</span>
+  <Fragment slot="head">
+    <KitSiteHead />
+    {/* Fraunces is the homepage's display face only; docs pages use the kit's fonts. */}
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..900&display=swap"
+    />
+  </Fragment>
   <style is:inline set:html={emittedCss} data-home-demo-css></style>
 
   <div class={home.page} data-home-demo>
@@ -535,10 +557,12 @@ const integrations = [
       </span>
     </footer>
   </div>
-</DocsLayout>
+</DocsMarketingPage>
 
 <script>
   import { attachHomeDemo } from '../scripts/homeDemo';
+  import { attachDocsCodeBlockCopyListeners } from '../scripts/docsCodeBlockCopy';
+  attachDocsCodeBlockCopyListeners();
   document.addEventListener('astro:page-load', attachHomeDemo);
   attachHomeDemo();
 </script>
