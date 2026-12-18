@@ -1,0 +1,89 @@
+import { describe, it, expect, beforeEach } from 'vite-plus/test';
+import { createSxFn } from './sx';
+import { createTypeStyles } from './create-type-styles';
+import type { SxHandleRuntime } from './sx-brand';
+import { mergeProps, combine } from './binding';
+import { reset } from './sheet';
+import { registeredNamespaces, resetEmittedClassNameTracking } from './registry';
+
+function setup() {
+  const ts = createTypeStyles({ scopeId: 'app', prefix: 'app' });
+  const make = createSxFn(ts.classNaming);
+  const sx = (entry: Parameters<typeof make>[0][string]) => make({ h: entry }).h as SxHandleRuntime;
+  return { ts, sx };
+}
+
+function classes(props: Record<string, string>): string[] {
+  return props.className ? props.className.split(' ') : [];
+}
+
+describe('sx handles in mergeProps / combine', () => {
+  beforeEach(() => {
+    reset();
+    registeredNamespaces.clear();
+    resetEmittedClassNameTracking();
+  });
+
+  it('mergeProps keeps recipe attrs and ends with the flush class', () => {
+    const { ts, sx } = setup();
+    const button = ts.recipe({ name: 'btn', styles: { base: { color: 'red' } } });
+    const flush = sx({ margin: 0 });
+    const result = mergeProps(button(), flush);
+    const plain = mergeProps(button());
+    expect(result).toEqual({ ...plain, className: expect.stringMatching(/ app-sx-\w+$/) });
+    expect(classes(result).at(-1)).toBe(flush.margin);
+  });
+
+  it('last wins for the same property', () => {
+    const { sx } = setup();
+    const a = sx({ color: 'red' });
+    const b = sx({ color: 'blue' });
+    expect(classes(combine(a, b))).toEqual([b.color]);
+  });
+
+  it('shorthand after longhand drops the longhand', () => {
+    const { sx } = setup();
+    const a = sx({ paddingTop: '1px' });
+    const b = sx({ padding: '2px' });
+    expect(classes(combine(a, b))).toEqual([b.padding]);
+  });
+
+  it('longhand after shorthand keeps both', () => {
+    const { sx } = setup();
+    const a = sx({ padding: '2px' });
+    const b = sx({ paddingTop: '1px' });
+    expect(classes(combine(a, b))).toEqual([a.padding, b.paddingTop]);
+  });
+
+  it('conditions are replaced as a group', () => {
+    const { sx } = setup();
+    const a = sx({ '&:hover': { color: 'red' } });
+    const b = sx({ color: 'blue' });
+    expect(classes(combine(a, b))).toEqual([b.color]);
+  });
+
+  it('flattens arrays and ignores falsy values', () => {
+    const { sx } = setup();
+    const a = sx({ color: 'red' });
+    const b = sx({ margin: 0 });
+    expect(combine([a, false, [b, null]])).toEqual(combine(a, b));
+  });
+
+  it('unsplit triad fallback drops the overlapping key in either order', () => {
+    const { sx } = setup();
+    const c = sx({ borderColor: 'var(--c)' });
+    const t = sx({ borderTop: '1px solid' });
+    expect(classes(combine(c, t))).toEqual([t.borderTop]);
+    expect(classes(combine(t, c))).toEqual([c.borderColor]);
+  });
+
+  it('an empty handle is not treated as options', () => {
+    const { sx } = setup();
+    expect(combine(sx({}))).toEqual({ className: '' });
+  });
+
+  it('string-only calls are unchanged', () => {
+    expect(combine('x', { className: 'y' })).toEqual({ className: 'x y' });
+    expect(mergeProps('x', 'y')).toEqual({ className: 'x y' });
+  });
+});
