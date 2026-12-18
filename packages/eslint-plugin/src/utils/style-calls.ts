@@ -213,6 +213,24 @@ export function getNamespaceCall(node: TSESTree.CallExpression): NamespaceCall |
   return null;
 }
 
+/** The `styles` object of a `recipe({ name, styles })`-shaped config argument. */
+function configStylesObject(
+  arg: TSESTree.CallExpressionArgument | undefined,
+): TSESTree.ObjectExpression | null {
+  if (!arg || arg.type !== 'ObjectExpression') return null;
+  for (const prop of arg.properties) {
+    if (prop.type !== 'Property' || prop.computed) continue;
+    const key =
+      prop.key.type === 'Identifier'
+        ? prop.key.name
+        : prop.key.type === 'Literal' && typeof prop.key.value === 'string'
+          ? prop.key.value
+          : null;
+    if (key === 'styles' && prop.value.type === 'ObjectExpression') return prop.value;
+  }
+  return null;
+}
+
 /** Extract style object literals passed to TypeStyles style APIs. */
 export function getStyleObjectArguments(
   node: TSESTree.CallExpression,
@@ -228,8 +246,16 @@ export function getStyleObjectArguments(
     }
   };
 
-  if (callee.type === 'Identifier' && (callee.name === 'style' || callee.name === 'recipe')) {
+  if (callee.type === 'Identifier' && callee.name === 'style') {
     pushObject(args[1]);
+    return objects;
+  }
+
+  // `recipe({ name, styles })` / `override({ recipe, styles })`; legacy `recipe('name', config)`.
+  if (callee.type === 'Identifier' && (callee.name === 'recipe' || callee.name === 'override')) {
+    const stylesObject = configStylesObject(args[0]);
+    if (stylesObject) objects.push(stylesObject);
+    else if (callee.name === 'recipe') pushObject(args[1]);
     return objects;
   }
 
@@ -240,7 +266,13 @@ export function getStyleObjectArguments(
 
   if (callee.type === 'MemberExpression') {
     const method = memberPropertyName(callee);
-    if (method === 'class' || method === 'component' || method === 'rule' || method === 'style') {
+    if (method === 'component') {
+      const stylesObject = configStylesObject(args[0]);
+      if (stylesObject) objects.push(stylesObject);
+      else pushObject(args[1]);
+      return objects;
+    }
+    if (method === 'class' || method === 'rule' || method === 'style') {
       pushObject(args[1]);
       return objects;
     }

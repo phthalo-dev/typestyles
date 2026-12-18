@@ -329,6 +329,38 @@ const label = recipe({ name: 'label', variants: { required: variant.boolean({ de
 </form>
 ```
 
+### Keep each element's styles on its own class
+
+In a large app, a rule like `'& .title'` or `'& > *'` styles an element that another file owns. Whoever changes `.title` later has no way to know that this rule reaches in, so the change can break a component they never touched.
+
+Keep the **subject** of every nested selector (the element the rule styles) as `&`:
+
+```ts
+// ❌ Reaches into children
+const card = style('card', {
+  '& .title': { fontWeight: 600 },
+  '&:hover .icon': { color: 'red' },
+});
+
+// ✅ Each element styles itself, conditioned on others where needed
+const card = style('card', { '&:has(> img)': { paddingTop: 0 } });
+const title = style('card-title', { fontWeight: 600 });
+const icon = style('card-icon', { [`.${card}:hover &`]: { color: 'red' } });
+```
+
+Conditions on other elements are fine as long as `&` is still the subject: ancestors (`.dark &`, `[data-theme="dark"] &`), earlier siblings (`.toggle:checked ~ &`) and descendants (`&:has(> img)`).
+
+To enforce this, use the `app` preset from `@typestyles/eslint-plugin`. It is `recommended` plus [`no-reach-in-selectors`](https://github.com/phthalo-dev/typestyles/tree/main/packages/eslint-plugin#typestylesno-reach-in-selectors):
+
+```js
+// eslint.config.js
+import { configs as typestyles } from '@typestyles/eslint-plugin';
+
+export default [typestyles.app];
+```
+
+Global styles (`global.rule`, `global.rules`) are not checked; they are non-local by design.
+
 ### Variant composition
 
 Use dimensioned variants for structured component APIs:
