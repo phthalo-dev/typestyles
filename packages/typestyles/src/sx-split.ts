@@ -65,6 +65,8 @@ export function splitBoxShorthand(
   }
 
   if (tokens.length === 0 || tokens.length > 4) return null;
+  // `!important` (or `! important`) cannot be repeated per side safely; keep the shorthand.
+  if (tokens.some((t) => typeof t === 'string' && t.startsWith('!'))) return null;
 
   const [top, right = top, bottom = top, left = right] = tokens;
   const values = [top, right, bottom, left];

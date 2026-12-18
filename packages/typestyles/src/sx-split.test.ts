@@ -64,6 +64,12 @@ describe('splitBoxShorthand', () => {
     expect(splitBoxShorthand('borderWidth', '  ')).toBeNull();
   });
 
+  it('returns null when !important is present', () => {
+    expect(splitBoxShorthand('borderColor', 'red !important')).toBeNull();
+    expect(splitBoxShorthand('borderWidth', '1px !important')).toBeNull();
+    expect(splitBoxShorthand('borderWidth', '1px ! important')).toBeNull();
+  });
+
   it('passes numbers through unchanged', () => {
     const r = splitBoxShorthand('borderWidth', 2);
     for (const s of sides) expect(r?.[`border${s}Width`]).toBe(2);
