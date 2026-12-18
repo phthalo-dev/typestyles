@@ -48,9 +48,27 @@ globalThis.__typestylesSxExtractMarker = true;
       expect(css).toContain('-sx-flush-');
       expect(css).toContain('-4:not(#\\#):not(#\\#):not(#\\#):not(#\\#)');
 
-      const mediaStart = css.indexOf('@media (min-width: 1px)');
-      expect(mediaStart).toBeGreaterThanOrEqual(0);
-      expect(css.slice(mediaStart)).toContain('-1:not(#\\#)');
+      const open = css.indexOf('{', css.indexOf('@media (min-width: 1px)'));
+      expect(open).toBeGreaterThanOrEqual(0);
+      let depth = 0;
+      let close = open;
+      for (let i = open; i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        else if (css[i] === '}' && --depth === 0) {
+          close = i;
+          break;
+        }
+      }
+      const mediaBody = css.slice(open + 1, close);
+      expect(mediaBody).toMatch(/-sx-flush-[^\s,{]*-1:not\(#\\#\)/);
+      expect(mediaBody).toContain('color: red');
+
+      const base = css.match(/\.[\w-]*-sx-flush-[^{@]*-4:not\(#\\#\)[^{]*\{/);
+      const baseSelector = base?.[0] ?? '';
+      expect(baseSelector).not.toBe('');
+      for (const n of [1, 2, 3, 4]) {
+        expect(baseSelector).toMatch(new RegExp(`-sx-flush-[\\w]+-${n}(:not|,|\\s|\\{)`));
+      }
     } finally {
       reset();
       await rm(tempDir, { recursive: true, force: true });
