@@ -80,8 +80,8 @@ function warnIfPageBreak(prop: string): void {
 /**
  * Group every declaration by handle key: the camelCase property, prefixed with the
  * pseudo-element it styles (`::before|width`). Pseudo-classes, ancestor contexts and
- * at-rules stay conditions of that key. A selector list is read item by item, and a
- * selector that styles another element is dropped with a warning.
+ * at-rules stay conditions of that key. A selector list is read item by item, and an
+ * item that styles another element is dropped with a warning.
  */
 function collectDeclarations(
   properties: CSSProperties,
@@ -94,22 +94,24 @@ function collectDeclarations(
     if (value == null) continue;
 
     if (isNestedSelectorKey(prop)) {
-      const items = splitSelectorList(prop);
-      const chains = items.map((item) => [...nested, item]);
-      const pseudos = chains.map((chain) =>
-        sxSubjectPseudo(resolveSelectorChain(SELF, chain), SELF),
-      );
-      if (pseudos.some((p) => p === null)) {
-        devWarnOnce(
-          `sx(): \`${prop}\` styles another element, so it is ignored. sx overrides can only ` +
-            `style the element itself and its pseudo-elements (\`&::before\`); style other ` +
-            `elements through their own class.`,
-        );
-        continue;
+      // Each list item on its own: a bad item is dropped, the rest are kept.
+      for (const item of splitSelectorList(prop)) {
+        const chain = [...nested, item];
+        // A bare item (`span` in `&, span`) is not a nested selector and would
+        // otherwise resolve to the element itself.
+        const itemPseudo = isNestedSelectorKey(item)
+          ? sxSubjectPseudo(resolveSelectorChain(SELF, chain), SELF)
+          : null;
+        if (itemPseudo === null) {
+          devWarnOnce(
+            `sx(): \`${item}\` styles another element, so it is ignored. sx overrides can only ` +
+              `style the element itself and its pseudo-elements (\`&::before\`); style other ` +
+              `elements through their own class.`,
+          );
+          continue;
+        }
+        collectDeclarations(value as CSSProperties, atRules, chain, groups, itemPseudo);
       }
-      chains.forEach((chain, i) => {
-        collectDeclarations(value as CSSProperties, atRules, chain, groups, pseudos[i] ?? '');
-      });
       continue;
     }
     if (prop.startsWith('@')) {

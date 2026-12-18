@@ -386,6 +386,25 @@ describe('sx()', () => {
     });
 
     it.each([
+      ['&:hover, & span', '& span', ':hover'],
+      ['&, span', 'span', ' { color: red; }'],
+      ['.child, &:focus', '.child', ':focus'],
+    ])('drops only the bad item of `%s` (`%s`) and warns', (key, bad, kept) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { [key]: { color: 'red' } } });
+      expect(Object.keys(a)).toEqual(['color']);
+      const rules = cssRules();
+      expect(rules).toHaveLength(1);
+      expect(at(rules, 0)).toContain(`${BUMP.repeat(3)}${kept}`);
+      expect(at(rules, 0)).not.toContain('span');
+      const messages = warn.mock.calls.map((c) => String(c[0]));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain(`\`${bad}\``);
+      expect(messages[0]).toContain('can only style the element itself and its pseudo-elements');
+    });
+
+    it.each([
       '.dark &',
       '#root &',
       '[dir=rtl] &',
