@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { userEvent } from 'vite-plus/test/browser/context';
 import { createTypeStyles } from './create-type-styles';
 import { combine, mergeProps } from './binding';
@@ -35,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   reset();
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 describe('sx() override cascade in Chromium', () => {
@@ -135,5 +136,70 @@ describe('sx() override cascade in Chromium', () => {
     const button = ds.recipe({ name: 'button', styles: { base: { color: 'red' } } });
     const { o } = app.sx({ o: { color: 'green' } });
     expect(cs(mergeProps(button(), o).className).color).toBe(GREEN);
+  });
+
+  describe('pseudo-elements and other elements (H1)', () => {
+    function setup() {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      return ts.sx({
+        before: { '&::before': { content: '"a"', display: 'block', width: '10px' } },
+        own: { width: '100px' },
+        child: { '& > span': { color: 'red' } },
+        blue: { color: 'blue' },
+      });
+    }
+
+    function mountWithChild(className: string): { el: HTMLElement; span: HTMLElement } {
+      flushSync();
+      const el = mount(className);
+      const span = document.createElement('span');
+      span.textContent = 'x';
+      el.append(span);
+      return { el, span };
+    }
+
+    it('A ::before width, then B element width: both keep their width', () => {
+      const o = setup();
+      flushSync();
+      const el = mount(mergeProps('', o.before, o.own).className);
+      expect(getComputedStyle(el, '::before').width).toBe('10px');
+      expect(getComputedStyle(el).width).toBe('100px');
+    });
+
+    it('A element width, then B ::before width: both keep their width', () => {
+      const o = setup();
+      flushSync();
+      const el = mount(mergeProps('', o.own, o.before).className);
+      expect(getComputedStyle(el).width).toBe('100px');
+      expect(getComputedStyle(el, '::before').width).toBe('10px');
+    });
+
+    it('A `& > span` is ignored, so B element colour applies and the child inherits it', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const o = setup();
+      const { el, span } = mountWithChild(mergeProps('', o.child, o.blue).className);
+      expect(getComputedStyle(el).color).toBe(BLUE);
+      expect(getComputedStyle(span).color).toBe(BLUE);
+    });
+
+    it('A element colour, then B `& > span`: the element keeps its colour', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const o = setup();
+      const { el, span } = mountWithChild(mergeProps('', o.blue, o.child).className);
+      expect(getComputedStyle(el).color).toBe(BLUE);
+      expect(getComputedStyle(span).color).toBe(BLUE);
+    });
+
+    it('a ::before margin shorthand never clears the element margin', () => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      const o = ts.sx({
+        top: { marginTop: '8px' },
+        pseudo: { '&::before': { content: '""', display: 'block', margin: '3px' } },
+      });
+      flushSync();
+      const el = mount(mergeProps('', o.top, o.pseudo).className);
+      expect(getComputedStyle(el).marginTop).toBe('8px');
+      expect(getComputedStyle(el, '::before').marginTop).toBe('3px');
+    });
   });
 });

@@ -279,6 +279,131 @@ describe('sx()', () => {
     expect(important[1]).toContain('`color: red!important`');
   });
 
+  describe('pseudo-elements', () => {
+    it('get their own key, separate from the element property', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { width: 10, '&::before': { content: '"x"', width: 20 } } });
+      expect(Object.keys(a).sort()).toEqual(['::before|content', '::before|width', 'width']);
+      expect(classOf(a, '::before|width')).not.toBe(classOf(a, 'width'));
+      const css = getRegisteredCss();
+      expect(css).toContain(
+        `.${classOf(a, '::before|width')}${BUMP.repeat(3)}::before { width: 20px; }`,
+      );
+      expect(css).toContain(`.${classOf(a, 'width')}${BUMP.repeat(3)} { width: 10px; }`);
+    });
+
+    it('keep pseudo-classes and at-rules on the way as conditions', () => {
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&::before': { color: 'red' },
+          '&:hover::before': { color: 'blue' },
+          '@media (min-width: 1px)': { '&::before': { color: 'green' } },
+        },
+      });
+      expect(Object.keys(a)).toEqual(['::before|color']);
+      const cls = classOf(a, '::before|color');
+      const css = getRegisteredCss();
+      expect(css).toContain(`.${cls}${BUMP.repeat(3)}::before { color: red; }`);
+      expect(css).toContain(`.${cls}${BUMP.repeat(3)}:hover::before { color: blue; }`);
+      expect(css).toContain(`.${cls}.${cls}${BUMP.repeat(3)}::before { color: green; }`);
+    });
+
+    it('normalise legacy single-colon pseudo-elements and split selector lists', () => {
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: { '&:before, &::after': { color: 'red' }, '&:first-line': { color: 'red' } },
+      });
+      expect(Object.keys(a).sort()).toEqual([
+        '::after|color',
+        '::before|color',
+        '::first-line|color',
+      ]);
+    });
+
+    it('nests other pseudo-elements, with arguments', () => {
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&::placeholder': { color: 'red' },
+          '&::part(label)': { color: 'red' },
+          '&::before': { '&::marker': { color: 'red' } },
+        },
+      });
+      expect(Object.keys(a).sort()).toEqual([
+        '::before::marker|color',
+        '::part(label)|color',
+        '::placeholder|color',
+      ]);
+    });
+
+    it('null covered longhands under the same pseudo-element only', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { '&::before': { margin: 4 } } });
+      expect(a).toHaveProperty('::before|marginTop', null);
+      expect(a).not.toHaveProperty('marginTop');
+      expect(a).not.toHaveProperty('margin');
+    });
+
+    it('split border triads under the pseudo-element key', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { '&::after': { borderColor: 'red' } } });
+      expect(classOf(a, '::after|borderTopColor')).toMatch(/^app-sx-/);
+      expect(a).not.toHaveProperty('borderTopColor');
+      expect(getRegisteredCss()).toContain('::after { border-top-color: red; }');
+    });
+  });
+
+  describe('selectors that change the subject', () => {
+    it.each([
+      '& > span',
+      '& span',
+      '& + p',
+      '& ~ p',
+      '.child',
+      '> span',
+      '*',
+      ':root',
+      '&::before > span',
+      '&:not(.a) span',
+      '&:hover, & span',
+    ])('ignores `%s` and warns', (key) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { color: 'blue', [key]: { color: 'red', width: 1 } } });
+      expect(Object.keys(a)).toEqual(['color']);
+      expect(cssRules()).toHaveLength(1);
+      expect(getRegisteredCss()).not.toContain('red');
+      const messages = warn.mock.calls.map((c) => String(c[0]));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain(`\`${key}\``);
+      expect(messages[0]).toContain('can only style the element itself and its pseudo-elements');
+    });
+
+    it.each([
+      '.dark &',
+      '#root &',
+      '[dir=rtl] &',
+      '&:hover',
+      '&:focus-visible',
+      '&:not(.x)',
+      '&:not(.a .b)',
+      '&:has(> img)',
+      '&[data-on]',
+      '[data-on]',
+      ':hover',
+      '&.active',
+      '.dark &:hover::before',
+    ])('keeps `%s`', (key) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({ a: { [key]: { color: 'red' } } });
+      expect(Object.keys(a)).toHaveLength(1);
+      expect(getRegisteredCss()).toContain('color: red;');
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not share a conditional class with an unconditional one', () => {
     const { sx } = sxFor();
     const { a, b } = sx({

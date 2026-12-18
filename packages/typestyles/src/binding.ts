@@ -3,6 +3,7 @@ import { cx, devWarnOnce, isComponentAttrsResult } from './cx';
 import { isSxHandle, type SxHandleRuntime } from './sx-brand';
 import { coveredLonghands, isUnsplitOverlap, propertyTier } from './sx-properties';
 import { isBoxShorthand } from './sx-split';
+import { splitSxKey } from './sx-keys';
 
 export type RecipeInput = string | ComponentAttrsResult;
 
@@ -21,7 +22,22 @@ function isList(value: unknown): value is readonly unknown[] {
  * `whiteSpace` / `textWrap`. The fold drops the earlier key of such a pair.
  */
 function hasFoldFallback(key: string): boolean {
-  return isBoxShorthand(key) || isUnsplitOverlap(key);
+  const { property } = splitSxKey(key);
+  return isBoxShorthand(property) || isUnsplitOverlap(property);
+}
+
+/**
+ * Whether `a` and `b` are same-tier keys on the same element or pseudo-element that set
+ * a common longhand.
+ */
+function overlapsAtSameTier(a: string, b: string): boolean {
+  const ka = splitSxKey(a);
+  const kb = splitSxKey(b);
+  return (
+    ka.pseudo === kb.pseudo &&
+    propertyTier(ka.property) === propertyTier(kb.property) &&
+    overlaps(coveredLonghands(ka.property), coveredLonghands(kb.property))
+  );
 }
 
 function overlaps(a: readonly string[], b: readonly string[]): boolean {
@@ -47,14 +63,11 @@ function foldSx(parts: readonly unknown[]): string[] {
       earlier.delete(key);
       if (value === null) continue;
       if (hasFoldFallback(key) || [...map.keys()].some((k) => hasFoldFallback(k))) {
-        const tier = propertyTier(key);
-        const covered = coveredLonghands(key);
         for (const existing of [...map.keys()]) {
           if (
             earlier.has(existing) &&
             (hasFoldFallback(key) || hasFoldFallback(existing)) &&
-            propertyTier(existing) === tier &&
-            overlaps(coveredLonghands(existing), covered)
+            overlapsAtSameTier(existing, key)
           ) {
             map.delete(existing);
           }

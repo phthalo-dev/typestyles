@@ -1,7 +1,7 @@
 import { insertRules } from '#sheet';
 import type { CSSProperties } from './types';
 import type { CSSRule } from './serialize-style';
-import { formatDeclaration } from './serialize-style';
+import { formatDeclaration, splitSelectorList } from './serialize-style';
 import { isNestedSelectorKey } from './selector-keys';
 import { expandColorModesInProperties } from './color-modes';
 import { expandResponsiveInProperties } from './breakpoints';
@@ -12,6 +12,8 @@ import { devWarnOnce } from './cx';
 import { coveredLonghands, propertyTier } from './sx-properties';
 import { isBoxShorthand, splitBoxShorthand } from './sx-split';
 import { SX_BRAND, type SxHandleRuntime } from './sx-brand';
+import { splitSxKey, sxKey } from './sx-keys';
+import { sxSubjectPseudo } from './sx-selectors';
 
 /** One `:not(#\#)` adds (1,0,0) specificity; repeated once per tier. */
 const SPECIFICITY_BUMP = ':not(#\\#)';
@@ -62,22 +64,43 @@ function warnIfImportant(prop: string, value: string | number): void {
   );
 }
 
-/** Group every declaration by camelCase property, whatever its nesting. */
+/**
+ * Group every declaration by handle key: the camelCase property, prefixed with the
+ * pseudo-element it styles (`::before|width`). Pseudo-classes, ancestor contexts and
+ * at-rules stay conditions of that key. A selector list is read item by item, and a
+ * selector that styles another element is dropped with a warning.
+ */
 function collectDeclarations(
   properties: CSSProperties,
   atRules: readonly string[],
   nested: readonly string[],
   groups: Map<string, SxDeclaration[]>,
+  pseudo = '',
 ): void {
   for (const [prop, value] of Object.entries(properties)) {
     if (value == null) continue;
 
     if (isNestedSelectorKey(prop)) {
-      collectDeclarations(value as CSSProperties, atRules, [...nested, prop], groups);
+      const items = splitSelectorList(prop);
+      const chains = items.map((item) => [...nested, item]);
+      const pseudos = chains.map((chain) =>
+        sxSubjectPseudo(resolveSelectorChain(SELF, chain), SELF),
+      );
+      if (pseudos.some((p) => p === null)) {
+        devWarnOnce(
+          `sx(): \`${prop}\` styles another element, so it is ignored. sx overrides can only ` +
+            `style the element itself and its pseudo-elements (\`&::before\`); style other ` +
+            `elements through their own class.`,
+        );
+        continue;
+      }
+      chains.forEach((chain, i) => {
+        collectDeclarations(value as CSSProperties, atRules, chain, groups, pseudos[i] ?? '');
+      });
       continue;
     }
     if (prop.startsWith('@')) {
-      collectDeclarations(value as CSSProperties, [...atRules, prop], nested, groups);
+      collectDeclarations(value as CSSProperties, [...atRules, prop], nested, groups, pseudo);
       continue;
     }
 
@@ -87,7 +110,7 @@ function collectDeclarations(
       const split = splitBoxShorthand(prop, primitive);
       if (split) {
         for (const [longhand, longValue] of Object.entries(split)) {
-          pushDeclaration(groups, longhand, { atRules, nested, value: longValue });
+          pushDeclaration(groups, sxKey(pseudo, longhand), { atRules, nested, value: longValue });
         }
         continue;
       }
@@ -96,11 +119,12 @@ function collectDeclarations(
           `shorthand is kept. A later override that sets any border side replaces all of it.`,
       );
     }
-    pushDeclaration(groups, prop, { atRules, nested, value: primitive });
+    pushDeclaration(groups, sxKey(pseudo, prop), { atRules, nested, value: primitive });
   }
 }
 
-function sxClassName(cfg: ClassNamingConfig, prop: string, decls: SxDeclaration[]): string {
+/** `key` is the handle key, so a pseudo-element property never shares a class with the element's. */
+function sxClassName(cfg: ClassNamingConfig, key: string, decls: SxDeclaration[]): string {
   const scope = cfg.scopeId ? { scope: cfg.scopeId } : {};
   const only = decls.length === 1 ? decls[0] : undefined;
   const unconditioned = only && only.atRules.length === 0 && only.nested.length === 0;
@@ -108,11 +132,11 @@ function sxClassName(cfg: ClassNamingConfig, prop: string, decls: SxDeclaration[
   // shares the class also shares the same rules in the same order.
   const payload = stableSerialize(
     unconditioned
-      ? { ...scope, kind: 'sx', property: prop, value: only.value }
+      ? { ...scope, kind: 'sx', property: key, value: only.value }
       : {
           ...scope,
           kind: 'sx',
-          property: prop,
+          property: key,
           conditions: decls.map((d) => [d.atRules, d.nested, d.value]),
         },
   );
@@ -146,15 +170,18 @@ function createSxHandle(cfg: ClassNamingConfig, entry: CSSProperties): SxHandleR
 
   const handle: Record<string, string | null> = {};
   const rules: CSSRule[] = [];
-  for (const [prop, decls] of groups) {
-    const className = sxClassName(cfg, prop, decls);
-    handle[prop] = className;
-    const tier = propertyTier(prop);
-    for (const decl of decls) rules.push(sxRule(className, prop, tier, decl));
+  for (const [key, decls] of groups) {
+    const className = sxClassName(cfg, key, decls);
+    handle[key] = className;
+    const { property } = splitSxKey(key);
+    const tier = propertyTier(property);
+    for (const decl of decls) rules.push(sxRule(className, property, tier, decl));
   }
-  for (const prop of groups.keys()) {
-    for (const longhand of coveredLonghands(prop)) {
-      if (!groups.has(longhand)) handle[longhand] = null;
+  for (const key of groups.keys()) {
+    const { pseudo, property } = splitSxKey(key);
+    for (const longhand of coveredLonghands(property)) {
+      const covered = sxKey(pseudo, longhand);
+      if (!groups.has(covered)) handle[covered] = null;
     }
   }
 
@@ -167,7 +194,7 @@ function createSxHandle(cfg: ClassNamingConfig, entry: CSSProperties): SxHandleR
 
 /**
  * Build `sx(entries)`: each named style object becomes a frozen handle mapping
- * property to class, backed by unlayered rules whose specificity grows with the
+ * property (or `::pseudo|property`) to class, backed by unlayered rules whose specificity grows with the
  * property's shorthand tier.
  */
 export function createSxFn(

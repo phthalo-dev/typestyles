@@ -7,7 +7,7 @@ A component's styles and a call site's overrides can set the same property. With
 
 ## Declare overrides with `sx()`
 
-`sx()` is a member of `createTypeStyles`. Call it at module scope with a record of named style objects. It uses the same style-object syntax as `style()` (nested selectors, at-rules, responsive and colour-mode objects) and returns a handle per name.
+`sx()` is a member of `createTypeStyles`. Call it at module scope with a record of named style objects. It uses the same style-object syntax as `style()` (nested selectors, at-rules, responsive and colour-mode objects) and returns a handle per name. Nested selectors may only style the element itself and its pseudo-elements; see [Selectors in overrides](#selectors-in-overrides).
 
 ```ts
 import { createTypeStyles, mergeProps, variant } from 'typestyles';
@@ -72,6 +72,28 @@ mergeProps(button(), a, b); // only b's color class survives, hover included
 Conditions are replaced as a group. If an earlier handle set `color` at rest and on hover, a later handle that sets `color` in any form replaces all of it. Within a single handle, authoring order decides between conditions as in plain CSS, so a later `@media` wins over an earlier one and mobile-first responsive objects (`{ base, md, lg }`) work.
 
 Recipe and string classes are never removed by handles. Handles beat them through the cascade.
+
+### Selectors in overrides
+
+An override styles the element that gets the handle, so the merge can key it by property. Nested selectors may add conditions on that element, or target one of its pseudo-elements:
+
+- **Allowed:** pseudo-classes (`&:hover`, `&:focus-visible`, `&:not(.x)`, `&:has(> img)`), attribute selectors (`&[data-on]`, `[data-on]`), ancestor contexts (`.dark &`, `#root &`, `[dir=rtl] &`), at-rules, and pseudo-elements (`&::before`, `&:hover::before`, `&::placeholder`, legacy `&:before`).
+- **Not allowed:** selectors that style another element: `& > span`, `& span`, `& + p`, `& ~ p`, or a key without `&` that isn't a pseudo-class or attribute selector (`.child`, `> li`). These are type errors, and at runtime `sx()` ignores the block and logs a dev warning. Style other elements through their own class or their own `sx` prop.
+
+This matches StyleX, which has no descendant selectors and keys pseudo-elements separately.
+
+Each pseudo-element is its own set of keys. `'&::before': { width }` and `width` never replace each other, and `'&::before': { margin }` clears only the `::before` longhands. Pseudo-classes on the way stay conditions: `'&:hover::before': { color }` replaces an earlier `'&::before': { color }`.
+
+```ts
+const o = sx({
+  marker: { '&::before': { content: '"•"', width: 8 } },
+  wide: { width: 200 },
+});
+
+mergeProps(base, o.marker, o.wide); // ::before stays 8px wide, the element is 200px
+```
+
+The type check is lighter than the runtime check: it ignores combinators inside `(…)` and `[…]` by stripping to the first closing bracket, and splits lists on every comma. A selector it lets through that styles another element is still ignored at runtime, with a warning.
 
 ### Shorthands and longhands
 
@@ -161,6 +183,16 @@ const more = sx({ huge: { marginBlock: 64 } });
 ```
 
 A value set under a condition counts toward the same property, so `'&:hover': { color }` is checked against `color`.
+
+Pseudo-element properties are separate: `'&::before': { color }` is not `color`. Allow them with a record under the pseudo-element's name:
+
+```ts
+type BadgeProps = {
+  sx?: Styles<{ color?: string; '::before'?: { content?: string; color?: string } }>;
+};
+```
+
+`StylesWithout<{ color: unknown }>` doesn't block `::before` colour; `StylesWithout<{ '::before': unknown }>` blocks every `::before` override.
 
 Use `StylesWithout<Disallowed>` to block instead of allow:
 

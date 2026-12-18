@@ -9,8 +9,15 @@ import type { CSSProperties } from './types';
 declare const SX_PROPS: unique symbol;
 declare const SX_ACCEPTS: unique symbol;
 
-/** One contravariant slot per property: `(v: A[K]) => void` fits `(v: P[K]) => void` iff `P[K]` fits `A[K]`. */
-type AcceptSlots<P> = { [K in keyof P]-?: (value: P[K]) => void };
+/**
+ * One contravariant slot per property: `(v: A[K]) => void` fits `(v: P[K]) => void` iff `P[K]`
+ * fits `A[K]`. A pseudo-element key (`'::before'`) holds its own record, checked the same way.
+ */
+type AcceptSlots<P> = {
+  [K in keyof P]-?: K extends `::${string}`
+    ? AcceptSlots<NonNullable<P[K]>>
+    : (value: P[K]) => void;
+};
 
 /**
  * An `sx()` handle: the runtime class map plus a phantom record `P` of each property it
@@ -63,28 +70,160 @@ type ConditionKey =
   | `${string}&${string}`
   | `${'@' | '.' | '#' | '[' | ':' | '*' | '>' | '+' | '~'}${string}`;
 
-/** `[property, value]` pairs of an entry, with nested selectors and at-rules flattened. */
-type SxPairs<E> = {
+type Trim<S extends string> = S extends ` ${infer R}`
+  ? Trim<R>
+  : S extends `${infer R} `
+    ? Trim<R>
+    : S;
+
+/** Items of a selector list. Commas inside `:is(…)` split too; harmless for the checks below. */
+type ListItems<S extends string> = S extends `${infer A},${infer B}`
+  ? Trim<A> | ListItems<B>
+  : Trim<S>;
+
+type IdentChar =
+  | 'a'
+  | 'b'
+  | 'c'
+  | 'd'
+  | 'e'
+  | 'f'
+  | 'g'
+  | 'h'
+  | 'i'
+  | 'j'
+  | 'k'
+  | 'l'
+  | 'm'
+  | 'n'
+  | 'o'
+  | 'p'
+  | 'q'
+  | 'r'
+  | 's'
+  | 't'
+  | 'u'
+  | 'v'
+  | 'w'
+  | 'x'
+  | 'y'
+  | 'z'
+  | '0'
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | '-';
+
+type TakeIdent<S extends string, Acc extends string = ''> = S extends `${infer C}${infer R}`
+  ? C extends IdentChar
+    ? TakeIdent<R, `${Acc}${C}`>
+    : Acc
+  : Acc;
+
+/** `name` or `name(args)` at the start of `S`, after a `::`. */
+type PseudoName<S extends string> = S extends `${TakeIdent<S>}(${infer Args})${string}`
+  ? `${TakeIdent<S>}(${Args})`
+  : TakeIdent<S>;
+
+type LegacyPseudoElement = 'before' | 'after' | 'first-line' | 'first-letter';
+
+/** The pseudo-elements in one selector item, normalised to `::name` (as `sx()` keys them). */
+type ItemPseudo<S extends string> = S extends `${string}::${infer Rest}`
+  ? `::${PseudoName<Rest>}${ItemPseudo<Rest>}`
+  : S extends `${string}:${infer L extends LegacyPseudoElement}`
+    ? `::${L}`
+    : S extends `${string}:${infer L extends LegacyPseudoElement}${':' | '['}${string}`
+      ? `::${L}`
+      : '';
+
+/** Drop `(…)` and `[…]` groups (to the first closing character), so combinators inside them are ignored. */
+type StripGroups<S extends string> = S extends `${infer A}(${string})${infer B}`
+  ? `${StripGroups<A>}${StripGroups<B>}`
+  : S extends `${infer A}[${string}]${infer B}`
+    ? `${A}${StripGroups<B>}`
+    : S;
+
+/** What follows the last `&`. */
+type AfterLastNesting<S extends string> = S extends `${string}&${infer T}`
+  ? AfterLastNesting<T>
+  : S;
+
+/** Whether a selector item styles another element (mirrors `sxSubjectPseudo`); per item for a union. */
+type ItemChangesSubject<S extends string> = S extends string
+  ? StripGroups<S> extends `${string}&${string}`
+    ? AfterLastNesting<StripGroups<S>> extends `${string}${' ' | '>' | '+' | '~'}${string}`
+      ? true
+      : false
+    : S extends `:${'root' | 'host'}${string}`
+      ? true
+      : S extends `:${string}` | `[${string}`
+        ? false
+        : true
+  : never;
+
+type ChangesSubject<K extends string> =
+  true extends ItemChangesSubject<ListItems<K>> ? true : false;
+
+/** `[key, value]` pairs of an entry: conditions flattened, pseudo-elements kept as `::name|property`. */
+type SxPairs<E, Pseudo extends string = ''> = {
   [K in keyof E & string]-?: K extends ConditionKey
     ? E[K] extends object
-      ? SxPairs<E[K]>
+      ? SxPairs<E[K], K extends `@${string}` ? Pseudo : `${Pseudo}${ItemPseudo<ListItems<K>>}`>
       : never
-    : [K, SxLeaf<Exclude<E[K], undefined>>];
+    : SxPair<Pseudo, K, SxLeaf<Exclude<E[K], undefined>>>;
 }[keyof E & string];
+
+/** One pair per pseudo-element when a selector list names several. */
+type SxPair<Pseudo extends string, K extends string, V> = Pseudo extends ''
+  ? [K, V]
+  : [`${Pseudo}|${K}`, V];
 
 type FromPairs<T extends [string, unknown]> = {
   [K in T[0]]: T extends [K, infer V] ? V : never;
 };
 
-/** The phantom record of an `sx()` entry: property → union of the literal values it sets. */
-export type SxProps<E> = FromPairs<Extract<SxPairs<E>, [string, unknown]>>;
+type TopKey<K> = K extends `${infer Pseudo}|${string}` ? Pseudo : K;
+
+/** Group `::name|property` keys into a `'::name'` record. */
+type NestPseudo<R> = {
+  [K in TopKey<keyof R>]: K extends `::${string}`
+    ? { [P in keyof R as P extends `${K}|${infer Prop}` ? Prop : never]: R[P] }
+    : R[K & keyof R];
+};
+
+/**
+ * The phantom record of an `sx()` entry: property → union of the literal values it sets.
+ * Pseudo-element properties sit in their own record (`{ '::before': { width: '10px' } }`).
+ */
+export type SxProps<E> = NestPseudo<FromPairs<Extract<SxPairs<E>, [string, unknown]>>>;
 
 /** A style entry passed to `sx()`: the same style-object syntax as `style()`. */
 export type SxEntry = CSSProperties;
 
+/** What a rejected `sx()` selector key's value is checked against. */
+type SxSelectorError =
+  'sx() overrides can only style the element itself and its pseudo-elements (&::before), not other elements';
+
+/** Each selector key that styles another element must be assignable to {@link SxSelectorError}. */
+type CheckSelectors<E> = {
+  [K in keyof E]: K extends `@${string}`
+    ? CheckSelectors<E[K]>
+    : K extends ConditionKey
+      ? ChangesSubject<K> extends true
+        ? SxSelectorError
+        : CheckSelectors<E[K]>
+      : E[K];
+};
+
 /** `sx()`: register override rules and return one typed handle per entry. */
 export type SxFn = <const E extends Record<string, SxEntry>>(
-  entries: E,
+  entries: E & { [K in keyof E]: CheckSelectors<E[K]> },
 ) => { readonly [K in keyof E]: SxHandle<SxProps<E[K]>> };
 
 declare const ANY_CSS: unique symbol;

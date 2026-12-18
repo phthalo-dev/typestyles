@@ -70,6 +70,111 @@ mergeProps('x', withoutProp);
 combine('x', withoutProp);
 const forwarded: Styles = [prop, withoutProp];
 
+// Pseudo-elements are separate keys: `'::before'` holds the pseudo-element's own record.
+const pseudo = sx({
+  beforeColor: { '&::before': { color: 'red' } },
+  beforeWidth: { '&::before': { width: '10px' } },
+  hoverBefore: { '&:hover::before': { color: 'red' } },
+  legacyAfter: { '&:after': { color: 'red' } },
+  both: { color: 'red', '&::before': { color: 'red', width: '10px' } },
+  ctx: { '.dark &::before': { color: 'red' } },
+});
+// @ts-expect-error — a `::before` colour is not the element's `color`
+const pseudoAsOwn: Styles<{ color?: string }> = pseudo.beforeColor;
+// @ts-expect-error — `:hover::before` is still `::before`
+const hoverPseudoAsOwn: Styles<{ color?: string }> = pseudo.hoverBefore;
+const pseudoOk: Styles<{ color?: string; '::before'?: { color?: string } }> = pseudo.beforeColor;
+const hoverPseudoOk: Styles<{ '::before'?: { color?: string } }> = pseudo.hoverBefore;
+const ctxPseudoOk: Styles<{ '::before'?: { color?: string } }> = pseudo.ctx;
+const legacyOk: Styles<{ '::after'?: { color?: string } }> = pseudo.legacyAfter;
+// @ts-expect-error — `width` is not allowed on `::before`
+const pseudoExtra: Styles<{ '::before'?: { color?: string } }> = pseudo.beforeWidth;
+// @ts-expect-error — `width` inside `::before` is extra next to an allowed `color`
+const pseudoMixed: Styles<{ color?: string; '::before'?: { color?: string } }> = pseudo.both;
+// @ts-expect-error — `::before` is allowed, `::after` is not
+const wrongPseudo: Styles<{ '::before'?: { color?: string } }> = pseudo.legacyAfter;
+const bothOk: Styles<{ color?: string; '::before'?: { color?: string; width?: string } }> =
+  pseudo.both;
+// A selector list keys each of its pseudo-elements.
+const list = sx({ both: { '&::before, &::after': { content: '""' } } });
+const listOk: Styles<{ '::before'?: { content?: string }; '::after'?: { content?: string } }> =
+  list.both;
+// @ts-expect-error — `::after` from the list is not allowed
+const listBad: Styles<{ '::before'?: { content?: string } }> = list.both;
+// `StylesWithout` blocks a pseudo-element only when named the same way.
+const ownBlockedPseudoOk: StylesWithout<{ color: unknown }> = pseudo.beforeColor;
+// @ts-expect-error — the whole `::before` is blocked
+const pseudoBlocked: StylesWithout<{ '::before': unknown }> = pseudo.beforeWidth;
+const typedPseudo: SxHandle<{ '::before': { color: 'red' } }> = pseudo.beforeColor;
+
+// Selectors that style another element are rejected.
+sx({
+  // @ts-expect-error — a child is another element
+  child: { '& > span': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a descendant is another element
+  descendant: { '& span': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a sibling is another element
+  sibling: { '& + p': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a general sibling is another element
+  general: { '& ~ p': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a key without `&` that is not a pseudo or attribute is a descendant
+  bareClass: { '.child': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — a child of the pseudo-element-free `:not(...)` element is another element
+  notThenChild: { '&:not(.a) > span': { color: 'red' } },
+});
+sx({
+  // @ts-expect-error — one bad item fails the whole list
+  list: { '&:hover, & span': { color: 'red' } },
+});
+sx({
+  nestedOk: {
+    // @ts-expect-error — nested under a condition, still another element
+    '&:hover': { '& > span': { color: 'red' } },
+  },
+});
+// Conditions on the element itself are fine.
+sx({
+  dark: { '.dark &': { color: 'red' } },
+  id: { '#root &': { color: 'red' } },
+  dir: { '[dir=rtl] &': { color: 'red' } },
+  hover: { '&:hover': { color: 'red' } },
+  focus: { '&:focus-visible': { color: 'red' } },
+  not: { '&:not(.a .b)': { color: 'red' } },
+  has: { '&:has(> img)': { color: 'red' } },
+  attr: { '&[data-on]': { color: 'red' }, '[data-off]': { color: 'blue' } },
+  bare: { ':hover': { color: 'red' } },
+  media: { '@media (min-width: 40em)': { '&:hover': { color: 'red' } } },
+  pseudoList: { '&::before, &::after': { content: '""' } },
+});
+
+export {
+  listOk,
+  listBad,
+  pseudoAsOwn,
+  hoverPseudoAsOwn,
+  pseudoOk,
+  hoverPseudoOk,
+  ctxPseudoOk,
+  legacyOk,
+  pseudoExtra,
+  pseudoMixed,
+  wrongPseudo,
+  bothOk,
+  ownBlockedPseudoOk,
+  pseudoBlocked,
+  typedPseudo,
+};
+
 export {
   ok,
   okArr,

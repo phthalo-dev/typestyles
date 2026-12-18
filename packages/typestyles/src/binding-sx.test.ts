@@ -124,6 +124,52 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(mergeProps(b))).toEqual([b.borderTop, b.borderColor]);
   });
 
+  it('a pseudo-element property and the element property never replace each other', () => {
+    const { sx } = setup();
+    const before = sx({ '&::before': { content: '"a"', width: '10px' } });
+    const own = sx({ width: '100px' });
+    expect(classes(mergeProps('', before, own))).toEqual([
+      before['::before|content'],
+      before['::before|width'],
+      own.width,
+    ]);
+    expect(classes(mergeProps('', own, before))).toEqual([
+      own.width,
+      before['::before|content'],
+      before['::before|width'],
+    ]);
+  });
+
+  it('is last-wins per property within a pseudo-element', () => {
+    const { sx } = setup();
+    const a = sx({ '&::before': { color: 'red' } });
+    const b = sx({ '&:hover::before': { color: 'blue' } });
+    expect(classes(combine(a, b))).toEqual([b['::before|color']]);
+    expect(classes(combine(b, a))).toEqual([a['::before|color']]);
+  });
+
+  it('a pseudo-element shorthand nulls its own longhands, never the element ones', () => {
+    const { sx } = setup();
+    const top = sx({ marginTop: '8px', '&::before': { marginTop: '2px' } });
+    const all = sx({ '&::before': { margin: '0px' } });
+    expect(classes(combine(top, all))).toEqual([top.marginTop, all['::before|margin']]);
+    const later = sx({ '&::before': { marginTop: '1px' } });
+    expect(classes(combine(all, later))).toEqual([
+      all['::before|margin'],
+      later['::before|marginTop'],
+    ]);
+  });
+
+  it('the unsplit triad fallback stays within one pseudo-element', () => {
+    const { sx } = setup();
+    const c = sx({ '&::before': { borderColor: 'var(--c)' } });
+    const t = sx({ '&::before': { borderTop: '1px solid' } });
+    const own = sx({ borderTop: '1px solid' });
+    expect(classes(combine(c, t))).toEqual([t['::before|borderTop']]);
+    expect(classes(combine(c, own))).toEqual([c['::before|borderColor'], own.borderTop]);
+    expect(classes(combine(own, c))).toEqual([own.borderTop, c['::before|borderColor']]);
+  });
+
   it('mergeProps mixes strings, falsy values and handles', () => {
     const { sx } = setup();
     const h = sx({ color: 'red' });

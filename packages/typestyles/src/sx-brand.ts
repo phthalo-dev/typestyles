@@ -8,8 +8,8 @@
 export const SX_BRAND: unique symbol = Symbol.for('typestyles.sx');
 
 /**
- * A frozen map from camelCase property to the class names that set it, or `null`
- * for a longhand the handle's shorthand resets.
+ * A frozen map from camelCase property (`::before|width` for a pseudo-element's) to the
+ * class names that set it, or `null` for a longhand the handle's shorthand resets.
  */
 export type SxHandleRuntime = Readonly<Record<string, string | null>> & {
   readonly [SX_BRAND]: true;

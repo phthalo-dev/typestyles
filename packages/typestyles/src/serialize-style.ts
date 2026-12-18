@@ -245,7 +245,7 @@ function replaceNesting(item: string, parent: string): string {
   return out;
 }
 
-function splitSelectorList(selector: string): string[] {
+export function splitSelectorList(selector: string): string[] {
   const result: string[] = [];
   let current = '';
   let bracketDepth = 0;
