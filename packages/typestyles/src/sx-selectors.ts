@@ -1,27 +1,14 @@
 /**
- * Selector checks for `sx()`. An override may style its element, under any condition
- * (`&:hover`, `.dark &`, `[dir=rtl] &`, `&:not(.x)`), and the element's pseudo-elements.
- * It may not style another element (`& > span`, `& span`, `& + p`, `.child`): the merge
- * keys by property, so those would fold into the element's own property.
+ * Selector checks and rewrites for `sx()`. An override may style its element, under any
+ * condition (`&:hover`, `.dark &`, `[dir=rtl] &`, `&:not(.x)`), and the element's
+ * pseudo-elements. It may not style another element (`& > span`, `& span`, `& + p`,
+ * `.child`): a handle overrides the element it is passed to, not its children or siblings.
  *
  * Same subject rule as `no-reach-in-selectors` in `@typestyles/eslint-plugin`: the
  * compound after the last top-level combinator must contain the element.
  */
 
-/** Pseudo-elements CSS also accepts with one colon. */
-const LEGACY_PSEUDO_ELEMENTS = new Set(['before', 'after', 'first-line', 'first-letter']);
-
-/**
- * Vendor names of a standard pseudo-element. They key as the standard one, so they merge
- * with it, but the selector is emitted as written.
- */
-const PSEUDO_ELEMENT_ALIASES: Readonly<Record<string, string>> = {
-  '-webkit-input-placeholder': 'placeholder',
-  '-moz-placeholder': 'placeholder',
-};
-
 const COMBINATOR_RE = /[\s>+~]/;
-const IDENT_RE = /[\w-]/;
 
 /** Index of the `)` or `]` that closes the group opened at `start`, skipping quotes. */
 function closeGroup(selector: string, start: number): number {
@@ -55,37 +42,6 @@ function subjectCompound(selector: string): string {
   return text.slice(start);
 }
 
-/** The pseudo-elements of a compound, in order and normalised (`:before` → `::before`). */
-function pseudoElements(compound: string): string {
-  let out = '';
-  for (let i = 0; i < compound.length; i++) {
-    const ch = compound[i];
-    if (ch === '(' || ch === '[') {
-      i = closeGroup(compound, i);
-      continue;
-    }
-    if (ch !== ':') continue;
-    const element = compound[i + 1] === ':';
-    let end = i + (element ? 2 : 1);
-    while (end < compound.length && IDENT_RE.test(compound[end])) end++;
-    const name = compound.slice(i + (element ? 2 : 1), end).toLowerCase();
-    let args = '';
-    if (compound[end] === '(') {
-      const close = closeGroup(compound, end);
-      args = compound.slice(end, close + 1);
-      end = close + 1;
-    }
-    if (element || LEGACY_PSEUDO_ELEMENTS.has(name)) {
-      const standard = Object.prototype.hasOwnProperty.call(PSEUDO_ELEMENT_ALIASES, name)
-        ? PSEUDO_ELEMENT_ALIASES[name]
-        : name;
-      out += `::${standard}${args}`;
-    }
-    i = end - 1;
-  }
-  return out;
-}
-
 /** Index of `self` outside any `(…)` or `[…]` in `compound`, or -1. */
 function topLevelIndexOf(compound: string, self: string): number {
   for (let i = 0; i < compound.length; i++) {
@@ -97,16 +53,12 @@ function topLevelIndexOf(compound: string, self: string): number {
 }
 
 /**
- * For a nested selector resolved against `self` (the element's class): `null` when it
- * styles another element, otherwise its pseudo-element (`''` for the element itself).
- * The element must sit at the top level of the last compound: in `:not(&)` or
- * `.parent:has(&)` the subject is some other element.
+ * Whether a nested selector resolved against `self` (the element's class) styles the
+ * element or one of its pseudo-elements. The element must sit at the top level of the last
+ * compound: in `:not(&)` or `.parent:has(&)` the subject is some other element.
  */
-export function sxSubjectPseudo(selector: string, self: string): string | null {
-  const subject = subjectCompound(selector);
-  const at = topLevelIndexOf(subject, self);
-  if (at === -1) return null;
-  return pseudoElements(subject.slice(at + self.length));
+export function stylesSubject(selector: string, self: string): boolean {
+  return topLevelIndexOf(subjectCompound(selector), self) !== -1;
 }
 
 /**
@@ -156,26 +108,41 @@ function splitCompounds(item: string): string[] {
   return parts;
 }
 
-/**
- * The compound holding `&`, or the whole item when it has none (`:hover`, `[a]` attach
- * to the element).
- */
-function nestingCompound(item: string): string {
-  const compounds = splitCompounds(item.trim());
-  return compounds.find((part) => part.includes('&')) ?? item;
+/** Whether a selector item has a nesting `&` outside quotes and `[…]`. */
+function hasNesting(item: string): boolean {
+  for (let i = 0; i < item.length; i++) {
+    const ch = item[i];
+    if (ch === '\\') i++;
+    else if (ch === '[' || ch === '"' || ch === "'") i = skipGroup(item, i);
+    else if (ch === '&') return true;
+  }
+  return false;
 }
 
 /**
- * Wrap every compound of a nested selector item that is not the element's own (`#root` in
+ * The element's own compound in a kept selector item: the last compound when the item has
+ * an `&` (`#root &`, `.a[data-x="&"] &#x`), otherwise the whole item (`:hover`, `[a]`
+ * attach to the element).
+ */
+function elementCompound(item: string): string {
+  if (!hasNesting(item)) return item;
+  const parts = splitCompounds(item.trim());
+  return parts[parts.length - 1];
+}
+
+/**
+ * Wrap every compound of a nested selector item before the element's own (`#root` in
  * `#root &`) in `:where()` when it holds an ID, so an ancestor ID adds no specificity and
- * cannot lift a rule past a later merge position. The `&` compound and combinators are
- * unchanged; an item without `&` is the element's own compound, so it is returned as is.
+ * cannot lift a rule past a later merge position. The element's compound and the
+ * combinators are unchanged; an item without `&` is the element's own compound, so it is
+ * returned as is.
  */
 export function wrapIdContexts(item: string): string {
-  if (!item.includes('&')) return item;
-  return splitCompounds(item)
+  if (!hasNesting(item)) return item;
+  const parts = splitCompounds(item);
+  return parts
     .map((part, i) =>
-      i % 2 === 0 && part !== '' && !part.includes('&') && hasIdSpecificity(part)
+      i % 2 === 0 && i < parts.length - 1 && part !== '' && hasIdSpecificity(part)
         ? `:where(${part})`
         : part,
     )
@@ -184,7 +151,54 @@ export function wrapIdContexts(item: string): string {
 
 /** Whether the element's own compound of a nested selector item (`&#x`, `&:not(#x)`) has an ID. */
 export function hasIdOnElement(item: string): boolean {
-  return hasIdSpecificity(nestingCompound(item));
+  return hasIdSpecificity(elementCompound(item));
+}
+
+/**
+ * Wrap every `&` of a kept selector item in `:where()` except the element's own: the first
+ * `&` at the top level of the last compound. Each `&` stands for the merge position with
+ * its ID-level bumps, so a second one (`&&`, `&:is(&)`, `& &`) would count them twice and
+ * lift the rule past a later position. `&` inside quotes, `[…]` and `:where(…)` is left
+ * alone. Matching is unchanged: `:where(&)` matches what `&` matches.
+ */
+export function isolateNesting(item: string): string {
+  if (!hasNesting(item)) return item;
+  const parts = splitCompounds(item);
+  const last = parts.length - 1;
+  const ownAt = topLevelIndexOf(parts[last], '&');
+  return parts
+    .map((part, i) => (i % 2 === 0 ? wrapExtraNesting(part, i === last ? ownAt : -1) : part))
+    .join('');
+}
+
+/** `compound` with each `&` but the one at `keep` wrapped in `:where()`. */
+function wrapExtraNesting(compound: string, keep: number): string {
+  let out = '';
+  /** One entry per open `(`: whether it, or a group around it, is `:where(`. */
+  const inWhere: boolean[] = [];
+  for (let i = 0; i < compound.length; i++) {
+    const ch = compound[i];
+    if (ch === '\\') {
+      out += compound.slice(i, i + 2);
+      i++;
+    } else if (ch === '[' || ch === '"' || ch === "'") {
+      const end = skipGroup(compound, i);
+      out += compound.slice(i, end + 1);
+      i = end;
+    } else if (ch === '(') {
+      const where = (inWhere[inWhere.length - 1] ?? false) || /:where$/i.test(out);
+      inWhere.push(where);
+      out += ch;
+    } else if (ch === ')') {
+      inWhere.pop();
+      out += ch;
+    } else if (ch === '&' && i !== keep && !inWhere[inWhere.length - 1]) {
+      out += ':where(&)';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
 }
 
 /** Vendor-prefixed pseudos: a browser that does not know one drops the whole selector list. */

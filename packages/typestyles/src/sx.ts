@@ -10,7 +10,13 @@ import { isNestedSelectorKey } from './selector-keys';
 import { buildSxClassName, type ClassNamingConfig } from './class-naming';
 import { devWarnOnce } from './cx';
 import { SX_BRAND, SX_DEPTH, positionClass, type SxHandleRuntime } from './sx-brand';
-import { hasIdOnElement, hasVendorPseudo, sxSubjectPseudo, wrapIdContexts } from './sx-selectors';
+import {
+  hasIdOnElement,
+  hasVendorPseudo,
+  isolateNesting,
+  stylesSubject,
+  wrapIdContexts,
+} from './sx-selectors';
 
 /** One `:not(#\#)` adds (1,0,0) specificity; position n repeats it n times. */
 const SPECIFICITY_BUMP = ':not(#\\#)';
@@ -56,35 +62,27 @@ interface VendorRule {
   value: CSSProperties;
 }
 
-function isBlockKey(key: string): boolean {
-  return key.startsWith('@') || isNestedSelectorKey(key);
-}
-
 /**
- * Set `out[key]`, merging with a value already there as if the two blocks were written
- * one after the other: nested blocks merge key by key, and a repeated declaration moves to
- * the end so a later shorthand still overrides an earlier longhand.
+ * Set `out[key]`, keeping a value already there. Only a selector key can repeat, when
+ * dropping list items makes it equal to an earlier one (`&:hover, & span` then `&:hover`).
+ * Each block stays its own rule in source order, as in plain CSS: the repeat gets trailing
+ * spaces, which the selector list split trims, and `uniqueKeys` keeps the rules apart.
  */
-function mergeInto(out: Record<string, unknown>, key: string, value: unknown): void {
-  const prev = out[key];
-  if (prev !== undefined && isBlockKey(key)) {
-    const merged = { ...(prev as Record<string, unknown>) };
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) mergeInto(merged, k, v);
-    out[key] = merged;
-    return;
-  }
-  delete out[key];
-  out[key] = value;
+function setKey(out: Record<string, unknown>, key: string, value: unknown): void {
+  let unique = key;
+  while (Object.prototype.hasOwnProperty.call(out, unique)) unique += ' ';
+  out[unique] = value;
 }
 
 /**
  * A copy of `properties` without the selector-list items that style another element,
  * each dropped with a warning. `parents` are the selectors `properties` applies to,
  * resolved against `SELF`; a nested item is kept only if it styles the element under
- * every one of them. Ancestor IDs are wrapped in `:where()`. Items with a vendor pseudo
- * go to `vendor` (with the keys above them) instead of the copy; inside such an item
- * (`vendor` is null) they stay. At-rules recurse; declarations and value objects
- * (responsive, colour mode) are kept.
+ * every one of them. Ancestor IDs and every `&` but the element's own are wrapped in
+ * `:where()`, so an item adds no ID-level specificity beyond its merge position. Items
+ * with a vendor pseudo go to `vendor` (with the keys above them) instead of the copy;
+ * inside such an item (`vendor` is null) they stay. At-rules recurse; declarations and
+ * value objects (responsive, colour mode) are kept.
  */
 function restrictToSubject(
   properties: CSSProperties,
@@ -102,18 +100,18 @@ function restrictToSubject(
       for (const raw of splitSelectorList(prop)) {
         // A bare item (`span` in `&, span`) is not a nested selector and would
         // otherwise resolve to the element itself.
-        const stylesSubject =
+        const onSubject =
           isNestedSelectorKey(raw) &&
           parents.every((parent) => {
             const resolved = resolveNestedSelector(parent, raw);
-            return resolved !== null && sxSubjectPseudo(resolved, SELF) !== null;
+            return resolved !== null && stylesSubject(resolved, SELF);
           });
-        if (!stylesSubject) {
+        if (!onSubject) {
           warnOtherElement(raw);
           continue;
         }
         if (hasIdOnElement(raw)) warnIdOnElement(raw);
-        const item = wrapIdContexts(raw);
+        const item = wrapIdContexts(isolateNesting(raw));
         if (vendor && hasVendorPseudo(item)) {
           vendor.push({
             path,
@@ -127,18 +125,18 @@ function restrictToSubject(
       if (kept.length === 0) continue;
       const key = kept.join(', ');
       const next = kept.flatMap((item) => resolveAll(parents, item));
-      mergeInto(out, key, restrictToSubject(value as CSSProperties, next, [...path, key], vendor));
+      setKey(out, key, restrictToSubject(value as CSSProperties, next, [...path, key], vendor));
       continue;
     }
     if (prop.startsWith('@')) {
-      mergeInto(
+      setKey(
         out,
         prop,
         restrictToSubject(value as CSSProperties, parents, [...path, prop], vendor),
       );
       continue;
     }
-    mergeInto(out, prop, value);
+    out[prop] = value;
   }
   return out as CSSProperties;
 }

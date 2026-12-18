@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vite-plus/test';
 import { createSxFn } from './sx';
 import { isSxHandle } from './sx-brand';
-import { wrapIdContexts } from './sx-selectors';
+import { hasIdOnElement, isolateNesting, wrapIdContexts } from './sx-selectors';
 import { createTypeStyles } from './create-type-styles';
 import { colorModes } from './color-modes';
 import { getRegisteredCss, getRegisteredCssForSourceMap, reset } from './sheet';
@@ -299,8 +299,19 @@ describe('sx()', () => {
       [':where(#a) &', ':where(#a) &'],
       ['&:hover', '&:hover'],
       ['&#x', '&#x'],
+      ['#root[data-a="&"] &', ':where(#root[data-a="&"]) &'],
+      ["#a[data-x='&'] .b &", ":where(#a[data-x='&']) .b &"],
     ])('wrapIdContexts(`%s`) is `%s`', (item, expected) => {
       expect(wrapIdContexts(item)).toBe(expected);
+    });
+
+    it.each([
+      ['#root[data-a="&"] &', false],
+      ['&[data-a="#x"]', false],
+      ['.a[data-a="&"] &#x', true],
+      ['&#x', true],
+    ])('hasIdOnElement(`%s`) is %s', (item, expected) => {
+      expect(hasIdOnElement(item)).toBe(expected);
     });
 
     it('emits an ID context inside :where()', () => {
@@ -326,6 +337,45 @@ describe('sx()', () => {
         expect(messages[0]).toContain('ID selector');
       },
     );
+  });
+
+  describe('repeated `&`', () => {
+    it.each([
+      ['&&', '&:where(&)'],
+      ['&&&', '&:where(&):where(&)'],
+      ['&:is(&)', '&:is(:where(&))'],
+      ['&:not(&.x)', '&:not(:where(&).x)'],
+      ['&:is(.a, &:hover)', '&:is(.a, :where(&):hover)'],
+      ['& &', ':where(&) &'],
+      ['&.a &:hover', ':where(&).a &:hover'],
+      ['.dark &:hover', '.dark &:hover'],
+      ['&:where(&)', '&:where(&)'],
+      ['&:where(.a:is(&))', '&:where(.a:is(&))'],
+      ['&[data-a="&"]', '&[data-a="&"]'],
+      ["&[data-a='&&']:hover", "&[data-a='&&']:hover"],
+      ['&[data-a=b]', '&[data-a=b]'],
+      [':hover', ':hover'],
+      ['&::before', '&::before'],
+    ])('isolateNesting(`%s`) is `%s`', (item, expected) => {
+      expect(isolateNesting(item)).toBe(expected);
+    });
+
+    it.each([
+      ['&&', (p: string) => `${p}:where(${p})`],
+      ['&:is(&)', (p: string) => `${p}:is(:where(${p}))`],
+      ['& &', (p: string) => `:where(${p}) ${p}`],
+    ])('emits `%s` with one set of bumps per position', (key, expected) => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { [key]: { color: 'red' } } });
+      expect(cssRules()).toEqual([`${positions(a.base).map(expected).join(', ')} { color: red; }`]);
+    });
+
+    it('isolates a repeated `&` in a nested key', () => {
+      const { sx } = sxFor();
+      const { a } = sx({ a: { '&:hover': { '&&': { color: 'red' } } } });
+      const list = positions(a.base, ':hover').map((p) => `${p}:where(${p})`);
+      expect(cssRules()).toEqual([`${list.join(', ')} { color: red; }`]);
+    });
   });
 
   describe('vendor pseudos', () => {
@@ -400,7 +450,7 @@ describe('sx()', () => {
       expect(cssRules()).toHaveLength(2);
     });
 
-    it('merges a key that cleaning makes equal to a later key', () => {
+    it('keeps a key that cleaning makes equal to an earlier key as its own rule', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { sx } = sxFor();
       const { a } = sx({
@@ -409,13 +459,15 @@ describe('sx()', () => {
           '&:hover': { marginTop: 4, width: 1, margin: 2 },
         },
       });
+      const list = positions(a.base, ':hover').join(', ');
       expect(cssRules()).toEqual([
-        `${positions(a.base, ':hover').join(', ')} { color: red; margin-top: 4px; width: 1px; margin: 2px; }`,
+        `${list} { margin: 0; color: red; }`,
+        `${list} { margin-top: 4px; width: 1px; margin: 2px; }`,
       ]);
       expect(warn).toHaveBeenCalledTimes(1);
     });
 
-    it('merges nested keys of the two objects instead of replacing them', () => {
+    it('keeps nested keys of two colliding blocks in their own rules', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { sx } = sxFor();
       const { a } = sx({
@@ -424,10 +476,37 @@ describe('sx()', () => {
           '&:hover': { '&::before': { width: 1 } },
         },
       });
-      expect(cssRules()).toEqual([
-        `${positions(a.base, ':hover::before').join(', ')} { content: "a"; width: 1px; }`,
-      ]);
+      const list = positions(a.base, ':hover::before').join(', ');
+      expect(cssRules()).toEqual([`${list} { content: "a"; }`, `${list} { width: 1px; }`]);
       expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an earlier !important when a later key collides after cleaning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const { a } = sx({
+        a: {
+          '&:hover': { color: 'red !important' },
+          '&:hover, & span': { color: 'blue' },
+          '&:hover, & b': { color: 'green' },
+        },
+      });
+      const list = positions(a.base, ':hover').join(', ');
+      expect(cssRules()).toEqual([
+        `${list} { color: red !important; }`,
+        `${list} { color: blue; }`,
+        `${list} { color: green; }`,
+      ]);
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('re-registering an entry with colliding keys adds no rules', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { sx } = sxFor();
+      const entry = { '&:hover': { color: 'red' }, '&:hover, & span': { color: 'blue' } };
+      sx({ a: entry });
+      sx({ a: { ...entry } });
+      expect(cssRules()).toHaveLength(2);
     });
   });
 

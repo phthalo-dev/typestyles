@@ -245,6 +245,26 @@ describe('sx() override cascade in Chromium', () => {
     expect(getComputedStyle(el).color).toBe(RED);
   });
 
+  it.each(['&&', '&:is(&)', '& &'])(
+    'an earlier `%s` handle does not beat a later plain handle',
+    (key) => {
+      const ts = createTypeStyles({ scopeId: 'app' });
+      // plain is inserted first, so on a specificity tie the repeated-& handle would win.
+      const { plain } = ts.sx({ plain: { color: 'green' } });
+      const { twice } = ts.sx({ twice: { [key]: { color: 'red' } } });
+      flushSync();
+      const outer = document.createElement('div');
+      document.body.append(outer);
+      const el = document.createElement('div');
+      outer.append(el);
+      // `& &` matches only under an ancestor with the same classes.
+      outer.className = el.className = combine(twice, plain).className;
+      expect(getComputedStyle(el).color).toBe(GREEN);
+      outer.className = el.className = combine(plain, twice).className;
+      expect(getComputedStyle(el).color).toBe(RED);
+    },
+  );
+
   describe('vendor pseudos', () => {
     it('the element colour applies next to a vendor pseudo-element', () => {
       const ts = createTypeStyles({ scopeId: 'app' });

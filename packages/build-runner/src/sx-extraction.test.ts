@@ -48,6 +48,7 @@ globalThis.__typestylesSxExtractMarker = true;
       expect(css).toContain('-sx-flush-');
       expect(css).toContain('-4:not(#\\#):not(#\\#):not(#\\#):not(#\\#)');
 
+      expect(css).toContain('@media (min-width: 1px)');
       const open = css.indexOf('{', css.indexOf('@media (min-width: 1px)'));
       expect(open).toBeGreaterThanOrEqual(0);
       let depth = 0;
@@ -67,7 +68,7 @@ globalThis.__typestylesSxExtractMarker = true;
       const baseSelector = base?.[0] ?? '';
       expect(baseSelector).not.toBe('');
       for (const n of [1, 2, 3, 4]) {
-        expect(baseSelector).toMatch(new RegExp(`-sx-flush-[\\w]+-${n}(:not|,|\\s|\\{)`));
+        expect(baseSelector).toMatch(new RegExp(`-sx-flush-[\\w-]+-${n}(:not|,|\\s|\\{)`));
       }
     } finally {
       reset();

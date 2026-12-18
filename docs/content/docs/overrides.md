@@ -107,7 +107,7 @@ Mobile-first responsive objects (`{ base, md, lg }`) work, because each breakpoi
 
 ### Position outranks conditions
 
-A later handle beats an earlier one whatever conditions the earlier one had. Pseudo-classes, attribute selectors and ancestor classes add class-level specificity, and positions differ at the ID level, so no condition can lift an earlier handle past a later one:
+A later handle beats an earlier one whatever conditions the earlier one had. Pseudo-classes, attribute selectors and ancestor classes add class-level specificity, and positions differ at the ID level, so no condition can lift an earlier handle past a later one. The two exceptions are an ID on the element itself (below) and `!important`:
 
 ```ts
 const o = sx({
@@ -120,6 +120,8 @@ mergeProps(base, o.plain, o.wide); // red from 40em, green below
 ```
 
 An ID in an ancestor context (`'#root &'`, `'#app .dark &'`) is emitted inside `:where()`, so it adds no specificity and an earlier `#root &` handle still loses to a later plain one. An ID on the element itself (`'&#main'`, `'&:not(#x)'`) is emitted as written and logs a dev warning, because it can make the rule beat a later handle. Use a class or an attribute instead.
+
+A repeated `&` (`'&&'`, `'&:is(&)'`, `'& &'`) would count the position twice, so every `&` after the element's own is emitted inside `:where()`. It matches the same elements and adds no specificity.
 
 ### Merges deeper than four handles
 
@@ -170,7 +172,7 @@ Sometimes a rule outside the merge has to win over an override. Options, from na
 
 ## The `sx` prop pattern
 
-A component declares which overrides it accepts with `Styles<Allowed>`. A handle fits if every property it sets is in `Allowed` and its literal values fit that property's type. Values stay literal because `sx()` records them (`marginBlock: 0` stays `0`).
+A component declares which overrides it accepts with `Styles<Allowed>`. A handle fits if every property it sets is in `Allowed` and its literal values fit that property's type. Values stay literal because `sx()` records them (`marginBlock: 0` stays `0`). Legacy and vendor aliases are checked under their standard property, so a handle that sets `wordWrap` fits an allowlist with `overflowWrap` (likewise `gridGap` as `gap` and `WebkitMaskImage` as `maskImage`).
 
 ```tsx
 import { mergeProps, type Styles } from 'typestyles';
@@ -217,7 +219,7 @@ type CardProps = { sx?: StylesWithout<{ display: unknown; position: unknown }> }
 
 ## Limits
 
-- **Component selectors with IDs, and `!important` in component CSS, can still beat an override.** Position _n_ counts as _n_ IDs, so `#app .card` already ties position 1. An `!important` inside a layer beats any override, even one with `!important`, because layers flip for important declarations.
+- **Component selectors with IDs, and `!important` in component CSS, can still beat an override.** Position _n_ counts as _n_ IDs, so an unlayered `#app .card` rule already ties position 1 (a layered one loses to every position). An `!important` inside a layer beats any override, even one with `!important`, because layers flip for important declarations.
 - **Four positions.** Merges deeper than four handles tie the earliest ones (see [above](#merges-deeper-than-four-handles)).
 - **No unsetting.** A later handle can't remove a property an earlier handle set; it can only set another value.
 - **No dynamic values.** `sx()` is module scope only, so it can be extracted. For per-instance values use [`createVar()` and `assignVars()`](/docs/dynamic-styles).
@@ -229,6 +231,6 @@ type CardProps = { sx?: StylesWithout<{ display: unknown; position: unknown }> }
 ## `override()` vs `sx()`
 
 - [`override()`](/docs/theming-patterns#override-component-internal-vars) is theme-level: it changes a recipe's styles for a theme or context, and goes through the cascade (layers and order) like any other component style.
-- `sx()` is call-site: one usage of a component sets a few properties, and always wins.
+- `sx()` is call-site: one usage of a component sets a few properties, and wins over component styles unless a component rule uses an ID or `!important` (see [Limits](#limits)).
 
 See also [Style Composition](/docs/compose) and [Cascade layers](/docs/cascade-layers).
