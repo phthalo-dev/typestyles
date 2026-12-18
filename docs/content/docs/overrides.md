@@ -78,9 +78,11 @@ Recipe and string classes are never removed by handles. Handles beat them throug
 An override styles the element that gets the handle, so the merge can key it by property. Nested selectors may add conditions on that element, or target one of its pseudo-elements:
 
 - **Allowed:** pseudo-classes (`&:hover`, `&:focus-visible`, `&:not(.x)`, `&:has(> img)`), attribute selectors (`&[data-on]`, `[data-on]`), ancestor contexts (`.dark &`, `#root &`, `[dir=rtl] &`), at-rules, and pseudo-elements (`&::before`, `&:hover::before`, `&::placeholder`, legacy `&:before`).
-- **Not allowed:** selectors that style another element: `& > span`, `& span`, `& + p`, `& ~ p`, or a key without `&` that isn't a pseudo-class or attribute selector (`.child`, `> li`). These are type errors, and at runtime `sx()` ignores the block and logs a dev warning. Style other elements through their own class or their own `sx` prop.
+- **Not allowed:** selectors that style another element: `& > span`, `& span`, `& + p`, `& ~ p`, a key without `&` that isn't a pseudo-class or attribute selector (`.child`, `> li`), or one where `&` sits only inside a group (`:not(&)`, `.parent:has(&)`, `:is(&) span`). At runtime `sx()` ignores the selector and logs a dev warning; the common cases are also type errors. Style other elements through their own class or their own `sx` prop.
 
-This matches StyleX, which has no descendant selectors and keys pseudo-elements separately.
+In a selector list each item is checked on its own: in `'&:hover, & span'` the `& span` item is dropped with a warning and `&:hover` is kept. The whole key is still a type error.
+
+StyleX has the same rule for descendants and also keys pseudo-elements separately. It is stricter on conditions: it has no free-form ancestor selectors such as `.dark &`.
 
 Each pseudo-element is its own set of keys. `'&::before': { width }` and `width` never replace each other, and `'&::before': { margin }` clears only the `::before` longhands. Pseudo-classes on the way stay conditions: `'&:hover::before': { color }` replaces an earlier `'&::before': { color }`.
 
@@ -93,7 +95,7 @@ const o = sx({
 mergeProps(base, o.marker, o.wide); // ::before stays 8px wide, the element is 200px
 ```
 
-The type check is lighter than the runtime check: it ignores combinators inside `(…)` and `[…]` by stripping to the first closing bracket, and splits lists on every comma. A selector it lets through that styles another element is still ignored at runtime, with a warning.
+The runtime check is the authoritative one. The type check reads the key text: it ignores everything inside `(…)` and `[…]` (except to notice an `&` there), splits lists on top-level commas, and treats whitespace, `>`, `+` and `~` after the last top-level `&` as a combinator. It doesn't parse quoted strings outside brackets or escaped characters, so an unusual selector can slip through it (and is still ignored at runtime, with a warning) or, rarely, be rejected although the runtime accepts it; use a cast in that case.
 
 ### Shorthands and longhands
 
