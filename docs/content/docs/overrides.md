@@ -3,7 +3,7 @@ title: Overrides and precedence
 description: Override a component's styles from a call site with sx(), with a deterministic winner and typed allowlists
 ---
 
-A component's styles and a call site's overrides can set the same property. With plain class strings, the winner depends on cascade layer and then on rule order, and rule order depends on import order (or, in `runtime` / `hybrid` mode, on which route loaded first). `sx()` removes that dependence: an override wins over component styles, and overrides merge per property, last one wins. One exception is by design: a logical property beats its physical twin whatever the order (see [Logical beats physical](#logical-beats-physical)).
+A component's styles and a call site's overrides can set the same property. With plain class strings, the winner depends on cascade layer and then on rule order, and rule order depends on import order (or, in `runtime` / `hybrid` mode, on which route loaded first). `sx()` removes that dependence: an override wins over component styles, and when you merge several overrides, the later one wins. Everything else is decided by CSS: shorthands and longhands, logical and physical properties, and `!important` work as they do in a stylesheet.
 
 ## Declare overrides with `sx()`
 
@@ -41,50 +41,108 @@ Handles go to [`mergeProps`](/docs/api-reference#mergepropsresult-classnames) an
 
 `sx()` registers its CSS when it is called, like `style()`, so it is included in SSR and in build extraction. Under the `build` mode, inserting rules is a no-op in the browser, but `sx()` still runs there: each call hashes and serializes its entries to build the handles. The `compile: true` transform rewrites `recipe()` calls only; it does not transform `sx()`.
 
-The shorthand table that `sx()` and the merge use is built on first use, so a bundle that imports only `cx` doesn't carry it. `mergeProps` and `combine` import it to fold handles, so any bundle that uses either ships the table code (about 2.2 KB gzipped), even if it never calls `sx()`.
+## What `sx()` emits
+
+Each entry becomes one rule with the entry's declarations, in the order you wrote them. The rule's selector lists four merge positions. Position _n_ is the entry's class with a `-n` suffix, followed by `:not(#\#)` repeated _n_ times:
+
+```css
+/* sx({ flush: { marginBlock: 0, color: 'red' } }) */
+.ts-sx-flush-1a2b-1:not(#\#),
+.ts-sx-flush-1a2b-2:not(#\#):not(#\#),
+.ts-sx-flush-1a2b-3:not(#\#):not(#\#):not(#\#),
+.ts-sx-flush-1a2b-4:not(#\#):not(#\#):not(#\#):not(#\#) {
+  margin-block: 0;
+  color: red;
+}
+```
+
+`:not(#\#)` matches every element and counts as one ID, so each position outranks the one before it. Nested selectors and at-rules (`&:hover`, `@media`, responsive and colour-mode values) get their own rule with the same four positions.
+
+`mergeProps()` and `combine()` give the first handle in a merge its `-1` class, the second its `-2` class, and so on. A handle that appears twice keeps only its last place: `combine(a, b, a)` gives `b` position 1 and `a` position 2.
 
 ## How an override beats component styles
 
 Override rules are always emitted **unlayered**, even when the instance has `layers`. Normal unlayered declarations beat every layered declaration, so an override wins over a component from any instance, any framework, and any `@layer` order.
 
-Overrides also get an ID-level specificity bump: each rule's class is followed by `:not(#\#)` repeated a number of times. That makes an override beat an unlayered component selector too, as long as that selector has no IDs. So with or without `layers`, and whether the override module loads before or after the component, the override wins.
-
-```css
-/* .ts-sx-a1b2 { padding-top: 0 } becomes */
-.ts-sx-a1b2:not(#\#):not(#\#):not(#\#) {
-  padding-top: 0;
-}
-```
+The positions also carry ID-level specificity. Position 1 already beats an unlayered component selector, as long as that selector has no IDs. So with or without `layers`, and whether the override module loads before or after the component, the override wins.
 
 Overrides from a design-system package and from an app (different `scopeId`, different layer stacks) resolve the same way.
 
 ## How overrides resolve against each other
 
-`mergeProps()` and `combine()` fold handles left to right into one map from property to classes. A later handle that sets a property replaces the earlier one. Two exceptions: a logical property beats its physical twin in either order ([below](#logical-beats-physical)), and an `!important` value beats later normal values ([`!important`](#important)).
+A later handle in a merge sits at a higher position, so its rule beats the earlier handle's rule on every property both set. Stylesheet order doesn't matter: it doesn't change the result if the later handle's `sx()` call ran first.
 
 ```ts
 const a = sx({ x: { color: 'red', '&:hover': { color: 'darkred' } } }).x;
 const b = sx({ y: { color: 'blue' } }).y;
 
-mergeProps(button(), a, b); // only b's color class survives, hover included
+mergeProps(button(), a, b); // blue, also on hover
+mergeProps(button(), b, a); // red, dark red on hover
 ```
 
-Conditions are replaced as a group. If an earlier handle set `color` at rest and on hover, a later handle that sets `color` in any form replaces all of it. Within a single handle, authoring order decides between conditions as in plain CSS, so a later `@media` wins over an earlier one and mobile-first responsive objects (`{ base, md, lg }`) work.
+Recipe and string classes are never removed. Handles beat them through the cascade.
 
-Recipe and string classes are never removed by handles. Handles beat them through the cascade.
+### CSS decides the rest
+
+Handles don't replace each other property by property. Each one is a normal CSS rule, and the later handle's rule is simply the stronger one. Shorthands and longhands, logical and physical properties (in every writing mode and direction), and `!important` follow plain CSS:
+
+```ts
+const o = sx({ block: { marginBlock: 0 }, top: { marginTop: 20 } });
+
+mergeProps(base, o.block, o.top); // margin-top 20px, margin-bottom 0
+mergeProps(base, o.top, o.block); // margin-top 0, margin-bottom 0
+```
+
+In horizontal writing, `marginBlock` sets the top and bottom margins. A later `marginTop` wins for the top side only, and the bottom keeps the earlier value. A later `marginBlock` wins for both. In `vertical-rl`, `marginBlock` sets the left and right margins instead, so the same pair collides on a different side.
+
+The same holds for a shorthand and its longhands (`margin` then `marginTop`), and for `!important`: an earlier `margin: '0px !important'` beats a later `marginTop: 8`, as in CSS. A later handle wins over it only with `!important` of its own.
+
+### Inside one handle
+
+Inside one entry, CSS source order applies. The entry's own declarations come first, in the order written, then its nested rules in the order written, the same order `style()` uses. So `{ marginBlock: 0, marginTop: 20 }` gives a 20px top margin, and `{ marginTop: 20, marginBlock: 0 }` gives 0.
+
+A selector used twice in one entry is emitted twice, in source order. In `{ color: 'blue', '&': { color: 'red' } }` the `&` block comes later, so the colour is red. In `{ paddingTop: 0, '@media (min-width: 40em)': { padding: 16 } }` the media rule comes later, so the top padding is 16 inside the media query. Nested selectors also add their own specificity, so `&:hover` beats the entry's own declarations as it would in a stylesheet.
+
+Mobile-first responsive objects (`{ base, md, lg }`) work, because each breakpoint is emitted after the one before.
+
+### Position outranks conditions
+
+A later handle beats an earlier one whatever conditions the earlier one had. Pseudo-classes, attribute selectors and ancestor classes add class-level specificity, and positions differ at the ID level, so no condition can lift an earlier handle past a later one:
+
+```ts
+const o = sx({
+  wide: { '@media (min-width: 40em)': { color: 'red' } },
+  plain: { color: 'green' },
+});
+
+mergeProps(base, o.wide, o.plain); // green at every width
+mergeProps(base, o.plain, o.wide); // red from 40em, green below
+```
+
+An ID in an ancestor context (`'#root &'`, `'#app .dark &'`) is emitted inside `:where()`, so it adds no specificity and an earlier `#root &` handle still loses to a later plain one. An ID on the element itself (`'&#main'`, `'&:not(#x)'`) is emitted as written and logs a dev warning, because it can make the rule beat a later handle. Use a class or an attribute instead.
+
+### Merges deeper than four handles
+
+Every rule has four positions. A merge of more than four handles gives the earliest handles position 1 together, and the last three keep positions 2 to 4. With five handles, the first two share position 1. Handles that share a position fall back to stylesheet order: where they set the same property, the one whose `sx()` call registered later wins. A dev warning is logged once.
+
+The latest handles still win in order. Only the earliest ones tie.
+
+### Merges stop at the `className` string
+
+Positions are given per merge. Once `mergeProps()` or `combine()` has turned handles into a `className` string, those classes are plain strings: their positions are fixed. Pass that string into another merge and its classes keep the positions they had, so they can tie with or beat the new merge's handles. To keep the order deterministic, pass handles down (for example through an `sx` prop) and merge them once, on the element.
 
 ### Selectors in overrides
 
-An override styles the element that gets the handle, so the merge can key it by property. Nested selectors may add conditions on that element, or target one of its pseudo-elements:
+An override styles the element that gets the handle. Nested selectors may add conditions on that element, or target one of its pseudo-elements:
 
 - **Allowed:** pseudo-classes (`&:hover`, `&:focus-visible`, `&:not(.x)`, `&:has(> img)`), attribute selectors (`&[data-on]`, `[data-on]`), ancestor contexts (`.dark &`, `#root &`, `[dir=rtl] &`), at-rules, and pseudo-elements (`&::before`, `&:hover::before`, `&::placeholder`, legacy `&:before`).
 - **Not allowed:** selectors that style another element: `& > span`, `& span`, `& + p`, `& ~ p`, a key without `&` that isn't a pseudo-class or attribute selector (`.child`, `> li`), or one where `&` sits only inside a group (`:not(&)`, `.parent:has(&)`, `:is(&) span`). At runtime `sx()` ignores the selector and logs a dev warning; the common cases are also type errors. Style other elements through their own class or their own `sx` prop.
 
 In a selector list each item is checked on its own: in `'&:hover, & span'` the `& span` item is dropped with a warning and `&:hover` is kept. The whole key is still a type error.
 
-StyleX has the same rule for descendants and also keys pseudo-elements separately. It is stricter on conditions: it has no free-form ancestor selectors such as `.dark &`.
+StyleX has the same rule for descendants. It is stricter on conditions: it has no free-form ancestor selectors such as `.dark &`.
 
-Each pseudo-element is its own set of keys. `'&::before': { width }` and `width` never replace each other, and `'&::before': { margin }` clears only the `::before` longhands. Pseudo-classes on the way stay conditions: `'&:hover::before': { color }` replaces an earlier `'&::before': { color }`.
+A pseudo-element is a different element, so `'&::before': { width }` and `width` never compete. A later `'&:hover::before': { color }` beats an earlier `'&::before': { color }` while the element is hovered; at rest the earlier colour applies.
 
 ```ts
 const o = sx({
@@ -95,90 +153,20 @@ const o = sx({
 mergeProps(base, o.marker, o.wide); // ::before stays 8px wide, the element is 200px
 ```
 
+A browser drops a whole selector list if one item has a vendor pseudo it doesn't know. So a rule whose selector has a vendor-prefixed pseudo (`&::-moz-placeholder`, `&::-webkit-scrollbar`) is emitted once per position instead of as one list, after the entry's other rules.
+
 The runtime check is the authoritative one. The type check reads the key text: it ignores everything inside `(…)` and `[…]` (except to notice an `&` there), splits lists on top-level commas, and treats whitespace, `>`, `+` and `~` after the last top-level `&` as a combinator. It doesn't parse quoted strings outside brackets or escaped characters, so an unusual selector can slip through it (and is still ignored at runtime, with a warning) or, rarely, be rejected although the runtime accepts it; use a cast in that case.
 
-### Shorthands and longhands
+## Beating an override
 
-A handle that sets a shorthand also clears the longhands it covers, so the order you merge in does what you expect:
+Sometimes a rule outside the merge has to win over an override. Options, from narrowest to broadest:
 
-```ts
-const pad = sx({ all: { padding: 16 }, top: { paddingTop: 0 } });
+- **Add it to the merge.** Declare it with `sx()` and pass it after the handles it should beat.
+- **Repeat `:not(#\#)`.** A selector with five or more `:not(#\#)` beats every position, as long as it is unlayered.
+- **Use an ID selector.** Position _n_ counts as _n_ IDs. A selector with more IDs beats it; one with as many IDs needs more classes than the override's selector.
+- **Use `!important`.** An important declaration beats every normal one, in any position.
 
-mergeProps(base, pad.all, pad.top); // padding 16, with the top side 0
-mergeProps(base, pad.top, pad.all); // padding 16 everywhere (the later shorthand wins)
-```
-
-Specificity follows shorthand depth, so a more specific property always beats a broader one that survives the merge:
-
-| Tier | Properties                                                                                                                       | `:not(#\#)` repeats |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| 1    | Physical shorthands of shorthands: `border`, `margin`, `padding`, `inset`, `font`, `background`                                  | 1                   |
-| 2    | Physical shorthands of longhands: `borderTop`, `borderColor`, `gap`                                                              | 2                   |
-| 3    | Physical longhands, and any other physical property                                                                              | 3                   |
-| 4    | Logical shorthands of shorthands: `borderBlock`, `borderInline`                                                                  | 4                   |
-| 5    | Logical shorthands of longhands: `marginBlock`, `paddingInline`, `insetBlock`, `borderBlockStart`                                | 5                   |
-| 6    | Logical longhands: `marginBlockStart`, `borderInlineEndColor`, and other logical properties such as `blockSize` and `inlineSize` | 6                   |
-
-A conditional (at-rule) rule repeats the class one more time than the unconditioned rule for the same property.
-
-Physical shorthands cover physical longhands only: `padding` does not clear `paddingBlock`.
-
-### `borderColor`, `borderWidth`, `borderStyle` and their logical twins
-
-These overlap the per-side shorthands (`borderTop`, …) without either covering the other. `sx()` splits them into per-side longhands when it is called, with the same one-to-four-value rule as `margin`:
-
-```ts
-sx({ a: { borderColor: 'red blue' } }); // borderTopColor/BottomColor red, Left/Right blue
-```
-
-The logical triads (`borderBlockColor`, `borderInlineWidth`, …) overlap `borderBlockStart`, `borderInlineEnd` and the rest in the same way. They take one or two values, start then end:
-
-```ts
-sx({ a: { borderInlineColor: 'red blue' } }); // borderInlineStartColor red, borderInlineEndColor blue
-```
-
-After the split, a later `borderTop` clears the earlier `borderTopColor`, and a later `borderTopColor` beats an earlier `borderTop`, with no loss.
-
-If a value can't be split per side (a lone `var()` that holds several values, more values than sides, or a value with `!important`), `sx()` keeps it whole and logs a dev warning. A later overlapping key then replaces the earlier one, so the earlier key's other sides are lost. Prefer values `sx()` can split.
-
-`whiteSpace` and `textWrap` overlap the same way (both set `textWrapMode`), and `sx()` does not split them. A later one replaces the earlier one.
-
-### Legacy and vendor aliases
-
-Some properties have a second name. `sx()` keys them by the standard name, so they merge with it last-wins:
-
-| Written                                                                       | Keyed and emitted as                                |
-| ----------------------------------------------------------------------------- | --------------------------------------------------- |
-| `wordWrap`                                                                    | `overflowWrap`                                      |
-| `gridGap`, `gridRowGap`, `gridColumnGap`                                      | `gap`, `rowGap`, `columnGap`                        |
-| `WebkitBorderRadius`, `WebkitBorderTopLeftRadius`, …                          | `borderRadius`, `borderTopLeftRadius`, …            |
-| `WebkitMask`, `WebkitMaskImage`, `WebkitMaskSize`, … (other `mask` longhands) | keyed as `mask`, `maskImage`, …; emitted as written |
-
-`-webkit-mask*` stays prefixed in the CSS, because unprefixed `mask` needs Chromium 120 or later and `-webkit-mask-composite` takes different values. A prefixed fallback and the standard property can sit in the same entry (`{ WebkitMaskImage: x, maskImage: x }`); both are emitted.
-
-Pseudo-elements work the same way: `&::-webkit-input-placeholder` and `&::-moz-placeholder` merge under `::placeholder` (allowlist key `'::placeholder'`) but are emitted as written.
-
-`pageBreakBefore`, `pageBreakAfter` and `pageBreakInside` are not rewritten, because `break-*` takes different values. They keep their own key, so they don't merge with `breakBefore` and the rest, and `sx()` logs a dev warning. Other vendor-prefixed properties are kept as written.
-
-Allowlists use the standard name too: a `wordWrap` handle fits `Styles<{ overflowWrap?: … }>`.
-
-### Logical beats physical
-
-When overrides set both a physical property and its logical twin (`marginTop` and `marginBlockStart`), the logical one wins regardless of order. Last-wins does not apply to this pair. The merge never deletes across physical and logical, so nothing is lost in RTL or vertical writing modes.
-
-### `!important`
-
-`!important` in an override works as it does in plain CSS: an important declaration beats every normal declaration of that property, whatever the order. It takes the property (and the longhands it covers) out of last-wins:
-
-```ts
-const o = sx({ reset: { margin: '0px !important' }, top: { marginTop: 8 } });
-
-mergeProps(base, o.reset, o.top); // margin-top stays 0, as in CSS
-```
-
-A later override wins only if it uses `!important` too. `sx()` logs a dev warning for each `!important` value.
-
-Cascade layers flip for important declarations: an `!important` inside a design system's `@layer` beats an unlayered `!important`. Override rules are unlayered, so no `sx` override can beat a layered `!important`.
+`revert-layer` in an override goes back to the value from layered styles. Override rules are unlayered, so it skips unlayered component styles and earlier handles too.
 
 ## The `sx` prop pattern
 
@@ -213,7 +201,7 @@ type BadgeProps = {
 };
 ```
 
-`StylesWithout<{ color: unknown }>` doesn't block `::before` colour; `StylesWithout<{ '::before': unknown }>` blocks every `::before` override.
+`StylesWithout<{ color: unknown }>` doesn't block `::before` colour; `StylesWithout<{ '::before': unknown }>` blocks every `::before` override. `&::-webkit-input-placeholder` and `&::-moz-placeholder` are checked under `'::placeholder'`.
 
 Use `StylesWithout<Disallowed>` to block instead of allow:
 
@@ -229,8 +217,9 @@ type CardProps = { sx?: StylesWithout<{ display: unknown; position: unknown }> }
 
 ## Limits
 
-- **Component selectors with IDs, and `!important` in component CSS, can still beat an override.** The bump beats classes and pseudo-classes, not IDs.
-- **A same-entry longhand beats a conditional shorthand.** In `{ paddingTop: 0, '@media (…)': { padding: 16 } }` the longhand tier wins, so `paddingTop` stays 0 inside the media query.
+- **Component selectors with IDs, and `!important` in component CSS, can still beat an override.** Position _n_ counts as _n_ IDs, so `#app .card` already ties position 1. An `!important` inside a layer beats any override, even one with `!important`, because layers flip for important declarations.
+- **Four positions.** Merges deeper than four handles tie the earliest ones (see [above](#merges-deeper-than-four-handles)).
+- **No unsetting.** A later handle can't remove a property an earlier handle set; it can only set another value.
 - **No dynamic values.** `sx()` is module scope only, so it can be extracted. For per-instance values use [`createVar()` and `assignVars()`](/docs/dynamic-styles).
 - **No inline objects at the call site.** `sx={{ marginBlock: 0 }}` isn't supported; declare it with `sx()` first.
 - **A generic forward doesn't compile.** `<P extends A>(h: SxHandle<P>): Styles<A>` is rejected. Annotate the prop as `Styles<A>` directly.

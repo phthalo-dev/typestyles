@@ -221,7 +221,12 @@ type ItemChangesSubject<S extends string> = S extends string
 type ChangesSubject<K extends string> =
   true extends ItemChangesSubject<ListItems<K>> ? true : false;
 
-/** Aliases `sx()` keys by their standard property; mirrors `sx-aliases.ts`. */
+/**
+ * Legacy and vendor names CSS treats as aliases of a standard property (`wordWrap` is
+ * `overflowWrap`). Allowlists check them under the standard name, so a handle that sets
+ * either name fits `Styles<{ overflowWrap?: … }>`. Types only: `sx()` emits the property
+ * as written.
+ */
 type SxAliases = {
   wordWrap: 'overflowWrap';
   gridGap: 'gap';

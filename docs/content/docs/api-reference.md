@@ -238,7 +238,7 @@ cx(card(), isElevated && card.elevated, externalClassName);
 
 ### `mergeProps(result, ...classNames)`
 
-Merge a recipe result (or plain class string) with optional extra class names, returning a flat props bag for DOM spread. It also accepts [`sx()` handles](/docs/overrides) (a handle, a falsy value, or an array of those), folded last-wins per property.
+Merge a recipe result (or plain class string) with optional extra class names, returning a flat props bag for DOM spread. It also accepts [`sx()` handles](/docs/overrides) (a handle, a falsy value, or an array of those); a later handle beats an earlier one.
 
 ```ts
 import { mergeProps } from 'typestyles';
@@ -251,7 +251,7 @@ See [Attribute mode — React & Astro](/docs/attribute-mode-react).
 
 ### `combine(...parts)`
 
-Merge multiple recipe results onto one element — union of class names and compatible attrs. Accepts an optional trailing `{ className }` for consumer overrides, and [`sx()` handles](/docs/overrides) (last wins per property).
+Merge multiple recipe results onto one element — union of class names and compatible attrs. Accepts an optional trailing `{ className }` for consumer overrides, and [`sx()` handles](/docs/overrides) (a later handle beats an earlier one).
 
 ```ts
 import { combine } from 'typestyles';
@@ -265,7 +265,7 @@ See [Attribute mode — React & Astro](/docs/attribute-mode-react).
 
 ### `sx(entries)`, `Styles`, `StylesWithout`
 
-`sx` is a member of `createTypeStyles`. It takes a record of named style objects at module scope and returns a frozen handle per name. Override rules are unlayered and carry a specificity bump, so they beat component styles regardless of layers or rule order. Pass handles to `mergeProps()` / `combine()`; later handles win per property. `cx()` takes strings only.
+`sx` is a member of `createTypeStyles`. It takes a record of named style objects at module scope and returns a frozen handle per name. Each entry is emitted as one unlayered rule (plus one per nested selector or at-rule) with four merge positions, each with ID-level specificity, so overrides beat component styles regardless of layers or rule order. Pass handles to `mergeProps()` / `combine()`: a later handle gets a higher position and beats an earlier one, and CSS resolves the rest (shorthands, logical and physical properties, `!important`). Merges deeper than four handles tie the earliest ones, with a dev warning. `cx()` takes strings only.
 
 ```ts
 import { createTypeStyles, mergeProps, type Styles, type StylesWithout } from 'typestyles';
