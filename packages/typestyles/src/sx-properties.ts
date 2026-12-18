@@ -1,0 +1,258 @@
+/**
+ * Shorthand/longhand knowledge for `sx()` overrides.
+ *
+ * - `propertyTier` orders override rules so a longhand beats a shorthand and a
+ *   logical property beats a physical one, regardless of source order.
+ * - `coveredLonghands` lists what a shorthand resets, so a later override can
+ *   null out earlier longhands it supersedes.
+ *
+ * Physical shorthands cover physical longhands only (`padding` does not cover
+ * `paddingBlock`); logical shorthands cover logical longhands only.
+ *
+ * Property names are camelCase, as used in style objects. Pure data and
+ * functions: no imports, safe to tree-shake.
+ */
+
+export type PropertyTier = 1 | 2 | 3 | 4 | 5 | 6;
+
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const;
+const CORNERS = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'] as const;
+
+function sided(prefix: string, suffix = ''): string[] {
+  return SIDES.map((s) => `${prefix}${s}${suffix}`);
+}
+
+function borderSide(side: string): readonly [string, readonly string[]] {
+  return [`border${side}`, [`border${side}Width`, `border${side}Style`, `border${side}Color`]];
+}
+
+/** Direct children only. Transitive coverage is derived below. */
+const DIRECT_CHILDREN: Record<string, readonly string[]> = {
+  // Physical
+  border: [
+    'borderWidth',
+    'borderStyle',
+    'borderColor',
+    ...SIDES.map((s) => `border${s}`),
+    'borderImage',
+  ],
+  borderWidth: sided('border', 'Width'),
+  borderStyle: sided('border', 'Style'),
+  borderColor: sided('border', 'Color'),
+  ...Object.fromEntries(SIDES.map((s) => borderSide(s))),
+  borderImage: [
+    'borderImageSource',
+    'borderImageSlice',
+    'borderImageWidth',
+    'borderImageOutset',
+    'borderImageRepeat',
+  ],
+  borderRadius: CORNERS.map((c) => `border${c}Radius`),
+  margin: sided('margin'),
+  padding: sided('padding'),
+  inset: ['top', 'right', 'bottom', 'left'],
+  scrollMargin: sided('scrollMargin'),
+  scrollPadding: sided('scrollPadding'),
+  gap: ['rowGap', 'columnGap'],
+  overflow: ['overflowX', 'overflowY'],
+  outline: ['outlineWidth', 'outlineStyle', 'outlineColor'],
+  background: [
+    'backgroundColor',
+    'backgroundImage',
+    'backgroundPosition',
+    'backgroundSize',
+    'backgroundRepeat',
+    'backgroundOrigin',
+    'backgroundClip',
+    'backgroundAttachment',
+  ],
+  backgroundPosition: ['backgroundPositionX', 'backgroundPositionY'],
+  font: [
+    'fontStyle',
+    'fontVariant',
+    'fontWeight',
+    'fontStretch',
+    'fontSize',
+    'lineHeight',
+    'fontFamily',
+    'fontSizeAdjust',
+    'fontKerning',
+    'fontFeatureSettings',
+    'fontLanguageOverride',
+    'fontOpticalSizing',
+    'fontVariationSettings',
+  ],
+  fontVariant: [
+    'fontVariantAlternates',
+    'fontVariantCaps',
+    'fontVariantEastAsian',
+    'fontVariantEmoji',
+    'fontVariantLigatures',
+    'fontVariantNumeric',
+    'fontVariantPosition',
+  ],
+  animation: [
+    'animationName',
+    'animationDuration',
+    'animationTimingFunction',
+    'animationDelay',
+    'animationIterationCount',
+    'animationDirection',
+    'animationFillMode',
+    'animationPlayState',
+    'animationTimeline',
+    'animationRange',
+  ],
+  animationRange: ['animationRangeStart', 'animationRangeEnd'],
+  transition: [
+    'transitionProperty',
+    'transitionDuration',
+    'transitionTimingFunction',
+    'transitionDelay',
+    'transitionBehavior',
+  ],
+  flex: ['flexGrow', 'flexShrink', 'flexBasis'],
+  flexFlow: ['flexDirection', 'flexWrap'],
+  grid: ['gridTemplate', 'gridAutoFlow', 'gridAutoRows', 'gridAutoColumns'],
+  gridTemplate: ['gridTemplateRows', 'gridTemplateColumns', 'gridTemplateAreas'],
+  gridArea: ['gridRow', 'gridColumn'],
+  gridRow: ['gridRowStart', 'gridRowEnd'],
+  gridColumn: ['gridColumnStart', 'gridColumnEnd'],
+  placeContent: ['alignContent', 'justifyContent'],
+  placeItems: ['alignItems', 'justifyItems'],
+  placeSelf: ['alignSelf', 'justifySelf'],
+  columns: ['columnWidth', 'columnCount'],
+  columnRule: ['columnRuleWidth', 'columnRuleStyle', 'columnRuleColor'],
+  listStyle: ['listStylePosition', 'listStyleImage', 'listStyleType'],
+  textDecoration: [
+    'textDecorationLine',
+    'textDecorationStyle',
+    'textDecorationColor',
+    'textDecorationThickness',
+  ],
+  textEmphasis: ['textEmphasisStyle', 'textEmphasisColor'],
+  textWrap: ['textWrapMode', 'textWrapStyle'],
+  mask: [
+    'maskImage',
+    'maskMode',
+    'maskRepeat',
+    'maskPosition',
+    'maskClip',
+    'maskOrigin',
+    'maskSize',
+    'maskComposite',
+  ],
+  maskBorder: [
+    'maskBorderSource',
+    'maskBorderMode',
+    'maskBorderSlice',
+    'maskBorderWidth',
+    'maskBorderOutset',
+    'maskBorderRepeat',
+  ],
+  offset: ['offsetPosition', 'offsetPath', 'offsetDistance', 'offsetRotate', 'offsetAnchor'],
+  container: ['containerName', 'containerType'],
+  containIntrinsicSize: ['containIntrinsicWidth', 'containIntrinsicHeight'],
+  WebkitTextStroke: ['WebkitTextStrokeWidth', 'WebkitTextStrokeColor'],
+  scrollTimeline: ['scrollTimelineName', 'scrollTimelineAxis'],
+  viewTimeline: ['viewTimelineName', 'viewTimelineAxis', 'viewTimelineInset'],
+  textBox: ['textBoxTrim', 'textBoxEdge'],
+  positionTry: ['positionTryOrder', 'positionTryFallbacks'],
+
+  // Logical
+  borderBlock: [
+    'borderBlockStart',
+    'borderBlockEnd',
+    'borderBlockWidth',
+    'borderBlockStyle',
+    'borderBlockColor',
+  ],
+  borderInline: [
+    'borderInlineStart',
+    'borderInlineEnd',
+    'borderInlineWidth',
+    'borderInlineStyle',
+    'borderInlineColor',
+  ],
+  ...Object.fromEntries(
+    ['Block', 'Inline'].flatMap((axis) => [
+      ...['Start', 'End'].map((edge) => borderSide(`${axis}${edge}`)),
+      ...['Width', 'Style', 'Color'].map(
+        (p) => [`border${axis}${p}`, [`border${axis}Start${p}`, `border${axis}End${p}`]] as const,
+      ),
+      ...['margin', 'padding', 'inset', 'scrollMargin', 'scrollPadding'].map(
+        (p) => [`${p}${axis}`, [`${p}${axis}Start`, `${p}${axis}End`]] as const,
+      ),
+    ]),
+  ),
+};
+
+/**
+ * Four-sided box shorthands that sit at the lowest tier even though their
+ * children are all longhands: they must lose to every side-specific property.
+ */
+const BOX_SHORTHANDS: ReadonlySet<string> = new Set([
+  'margin',
+  'padding',
+  'inset',
+  'scrollMargin',
+  'scrollPadding',
+]);
+
+const LOGICAL_RE = /Block|Inline|^(block|inline)Size$|^border(Start|End)(Start|End)Radius$/;
+
+function isLogical(property: string): boolean {
+  return LOGICAL_RE.test(property);
+}
+
+function hasShorthandChild(property: string): boolean {
+  const children = DIRECT_CHILDREN[property];
+  return !!children && children.some((c) => c in DIRECT_CHILDREN);
+}
+
+const tierCache = new Map<string, PropertyTier>();
+
+/**
+ * Specificity tier for an override of `property`; higher wins.
+ * 1-3 physical (shorthand-of-shorthands, shorthand, longhand), 4-6 logical.
+ * Unknown properties are treated as physical longhands (tier 3).
+ */
+export function propertyTier(property: string): PropertyTier {
+  const cached = tierCache.get(property);
+  if (cached) return cached;
+  const logical = isLogical(property);
+  const base = logical ? 3 : 0;
+  let tier: PropertyTier;
+  if (!(property in DIRECT_CHILDREN)) {
+    tier = (base + 3) as PropertyTier;
+  } else if (hasShorthandChild(property) || BOX_SHORTHANDS.has(property)) {
+    tier = (base + 1) as PropertyTier;
+  } else {
+    tier = (base + 2) as PropertyTier;
+  }
+  tierCache.set(property, tier);
+  return tier;
+}
+
+const coverCache = new Map<string, readonly string[]>();
+
+/**
+ * Every property that setting `property` resets, transitively. `[]` for
+ * longhands and unknown properties.
+ */
+export function coveredLonghands(property: string): readonly string[] {
+  const cached = coverCache.get(property);
+  if (cached) return cached;
+  const out = new Set<string>();
+  const visit = (p: string) => {
+    for (const child of DIRECT_CHILDREN[p] ?? []) {
+      if (out.has(child)) continue;
+      out.add(child);
+      visit(child);
+    }
+  };
+  visit(property);
+  const result = [...out];
+  coverCache.set(property, result);
+  return result;
+}
