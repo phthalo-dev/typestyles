@@ -1,5 +1,5 @@
 import { tokens } from './runtime';
-import type { CreateTokenValues, ThemeOverrides } from 'typestyles';
+import { isTokenRef, type CreateTokenValues, type ThemeOverrides } from 'typestyles';
 import type { DesignTheme, DesignThemeConfig } from './types';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -14,7 +14,12 @@ function toModeAwareTokens(
   light: ThemeOverrides,
   dark: ThemeOverrides,
 ): Record<string, CreateTokenValues> {
-  const zip = (lightNode: unknown, darkNode: unknown): unknown => {
+  // Token leaves (`p.palette['sky-7']`) are `{ name, var }` refs: zip them as their
+  // `var(--…)` string, not as nested trees.
+  const leaf = (node: unknown): unknown => (isTokenRef(node) ? String(node) : node);
+  const zip = (lightIn: unknown, darkIn: unknown): unknown => {
+    const lightNode = leaf(lightIn);
+    const darkNode = leaf(darkIn);
     if (
       (typeof lightNode === 'string' || typeof lightNode === 'number') &&
       (typeof darkNode === 'string' || typeof darkNode === 'number')
