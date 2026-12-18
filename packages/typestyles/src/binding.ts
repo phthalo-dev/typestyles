@@ -33,14 +33,18 @@ function flattenSx(parts: readonly unknown[], out: SxHandleRuntime[] = []): SxHa
 function foldSx(parts: readonly unknown[]): string[] {
   const map = new Map<string, string>();
   for (const handle of flattenSx(parts)) {
+    // The triad fallback only overrides keys from earlier handles.
+    const earlier = new Set(map.keys());
     for (const [key, value] of Object.entries(handle)) {
       map.delete(key);
+      earlier.delete(key);
       if (value === null) continue;
       if (UNSPLIT_TRIAD.has(key) || [...map.keys()].some((k) => UNSPLIT_TRIAD.has(k))) {
         const tier = propertyTier(key);
         const covered = coveredLonghands(key);
         for (const existing of [...map.keys()]) {
           if (
+            earlier.has(existing) &&
             (UNSPLIT_TRIAD.has(key) || UNSPLIT_TRIAD.has(existing)) &&
             propertyTier(existing) === tier &&
             overlaps(coveredLonghands(existing), covered)

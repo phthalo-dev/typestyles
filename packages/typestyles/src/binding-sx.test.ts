@@ -77,6 +77,20 @@ describe('sx handles in mergeProps / combine', () => {
     expect(classes(combine(t, c))).toEqual([c.borderColor]);
   });
 
+  it('triad keys inside one handle never delete each other', () => {
+    const { sx } = setup();
+    const a = sx({ borderColor: 'var(--c)', borderTop: '2px solid' });
+    const b = sx({ borderTop: '2px solid', borderColor: 'var(--c)' });
+    expect(classes(combine(a))).toEqual([a.borderColor, a.borderTop]);
+    expect(classes(mergeProps(b))).toEqual([b.borderTop, b.borderColor]);
+  });
+
+  it('mergeProps mixes strings, falsy values and handles', () => {
+    const { sx } = setup();
+    const h = sx({ color: 'red' });
+    expect(mergeProps('x', false, h, 'y')).toEqual({ className: `x y ${h.color}` });
+  });
+
   it('an empty handle is not treated as options', () => {
     const { sx } = setup();
     expect(combine(sx({}))).toEqual({ className: '' });
