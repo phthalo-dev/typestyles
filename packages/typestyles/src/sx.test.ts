@@ -1,0 +1,217 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vite-plus/test';
+import { createSxFn } from './sx';
+import { isSxHandle } from './sx-brand';
+import { createTypeStyles } from './create-type-styles';
+import { colorModes } from './color-modes';
+import { getRegisteredCss, reset } from './sheet';
+import { registeredNamespaces, resetEmittedClassNameTracking } from './registry';
+import { resetBindingDevWarnings } from './cx';
+
+const BUMP = ':not(#\\#)';
+
+function sxFor(options: Parameters<typeof createTypeStyles>[0] = {}) {
+  const ts = createTypeStyles({ scopeId: 'app', prefix: 'app', ...options });
+  return { ts, sx: createSxFn(ts.classNaming) };
+}
+
+/** Registered CSS split into one string per top-level rule. */
+function cssRules(): string[] {
+  return getRegisteredCss()
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** The class string a handle holds for `prop`; fails the test when absent. */
+function classOf(handle: Readonly<Record<string, string | null>>, prop: string): string {
+  const value = handle[prop];
+  if (typeof value !== 'string') throw new Error(`no class for ${prop}`);
+  return value;
+}
+
+function at<T>(list: readonly T[], index: number): T {
+  const value = list[index];
+  if (value === undefined) throw new Error(`no item at ${index}`);
+  return value;
+}
+
+function countBumps(text: string): number {
+  return text.split(BUMP).length - 1;
+}
+
+describe('sx()', () => {
+  beforeEach(() => {
+    reset();
+    registeredNamespaces.clear();
+    resetEmittedClassNameTracking();
+    resetBindingDevWarnings();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns a branded, frozen handle with nulls for covered longhands', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { marginBlock: 0 } });
+    expect(isSxHandle(a)).toBe(true);
+    expect(Object.isFrozen(a)).toBe(true);
+    const stringKeys = Object.entries(a).filter(([, v]) => typeof v === 'string');
+    expect(stringKeys).toHaveLength(1);
+    expect(at(stringKeys, 0)[0]).toBe('marginBlock');
+    expect(a.marginBlock).toMatch(/^app-sx-[a-z0-9]+$/);
+    expect(a).toHaveProperty('marginBlockStart', null);
+    expect(a).toHaveProperty('marginBlockEnd', null);
+    expect(isSxHandle({ marginBlock: 'x' })).toBe(false);
+    expect(isSxHandle(null)).toBe(false);
+    expect(isSxHandle('app-sx-1')).toBe(false);
+  });
+
+  it('groups a property and its conditions under one key and one class', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { color: 'red', '&:hover': { color: 'blue' } } });
+    expect(Object.keys(a)).toEqual(['color']);
+    const cls = classOf(a, 'color');
+    expect(cls.split(' ')).toHaveLength(1);
+    const css = getRegisteredCss();
+    const base = css.indexOf(`.${cls}${BUMP.repeat(3)} { color: red; }`);
+    const hover = css.indexOf(`.${cls}${BUMP.repeat(3)}:hover { color: blue; }`);
+    expect(base).toBeGreaterThanOrEqual(0);
+    expect(hover).toBeGreaterThan(base);
+  });
+
+  it('bumps specificity once per tier', () => {
+    const { sx } = sxFor();
+    sx({ a: { padding: 8 } });
+    let rules = cssRules();
+    expect(rules).toHaveLength(1);
+    expect(countBumps(at(rules, 0))).toBe(1);
+    expect(rules[0]).toContain(':not(#\\#) { padding: 8px; }');
+
+    reset();
+    sx({ a: { paddingTop: 8 } });
+    rules = cssRules();
+    expect(rules).toHaveLength(1);
+    expect(countBumps(at(rules, 0))).toBe(3);
+
+    reset();
+    sx({ a: { marginBlockStart: 0 } });
+    rules = cssRules();
+    expect(rules).toHaveLength(1);
+    expect(countBumps(at(rules, 0))).toBe(6);
+  });
+
+  it('repeats the class once more inside at-rules', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { '@media (min-width: 1px)': { color: 'red' } } });
+    const cls = classOf(a, 'color');
+    expect(getRegisteredCss()).toContain(
+      `@media (min-width: 1px) { .${cls}.${cls}${BUMP.repeat(3)} { color: red; } }`,
+    );
+  });
+
+  it('emits responsive values base first, then the @media rule', () => {
+    const { sx } = sxFor({ breakpoints: { md: '48rem' } });
+    const { a } = sx({ a: { marginBlock: { base: 0, md: 16 } } as never });
+    const cls = classOf(a, 'marginBlock');
+    expect(cls.split(' ')).toHaveLength(1);
+    const rules = cssRules();
+    expect(rules).toHaveLength(2);
+    expect(rules[0]).toBe(`.${cls}${BUMP.repeat(5)} { margin-block: 0; }`);
+    expect(rules[1]).toMatch(/^@media /);
+    expect(rules[1]).toContain(`.${cls}.${cls}${BUMP.repeat(5)} { margin-block: 16px; }`);
+  });
+
+  it('expands colour modes like style()', () => {
+    const { ts, sx } = sxFor({ colorModes });
+    const props = { color: { light: 'black', dark: 'white' } } as never;
+    const ref = ts.style('ref', props);
+    const refRules = cssRules().map((r) => r.replaceAll(`.${ref}`, '.X'));
+    reset();
+    const { a } = sx({ a: props });
+    const cls = classOf(a, 'color');
+    const sxRules = cssRules().map((r) =>
+      r.replaceAll(`.${cls}.${cls}`, '.X').replaceAll(`.${cls}`, '.X').replaceAll(BUMP, ''),
+    );
+    expect(sxRules).toEqual(refRules);
+  });
+
+  it('splits borderColor into per-side longhands', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { borderColor: 'red' } });
+    expect(a).not.toHaveProperty('borderColor');
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      expect(a[`border${side}Color`]).toMatch(/^app-sx-/);
+    }
+    expect(getRegisteredCss()).toContain('border-top-color: red;');
+  });
+
+  it('keeps an unsplittable borderColor and warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sx } = sxFor();
+    const { a } = sx({ a: { borderColor: 'var(--c)' } });
+    expect(a.borderColor).toMatch(/^app-sx-/);
+    expect(a).toHaveProperty('borderTopColor', null);
+    const borderWarnings = warn.mock.calls.filter((c) => String(c[0]).includes('borderColor'));
+    expect(borderWarnings).toHaveLength(1);
+  });
+
+  it('never wraps rules in @layer, even with layers configured', () => {
+    const { ts, sx } = sxFor({
+      layers: { order: ['tokens', 'components'], token: 'tokens', style: 'components' },
+    });
+    ts.style('card', { color: 'green' });
+    const { a } = sx({ a: { color: 'red' } });
+    const css = getRegisteredCss();
+    const rule = cssRules().find((r) => r.includes(classOf(a, 'color'))) ?? '';
+    expect(rule.startsWith(`.${a.color}`)).toBe(true);
+    expect(css).toMatch(/@layer components \{[^}]*\.app-card/);
+  });
+
+  it('shares classes and rules between identical entries', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sx } = sxFor();
+    const entry = { color: 'red', '&:hover': { color: 'blue' }, padding: 4 };
+    const first = sx({ a: entry });
+    const second = sx({ b: entry });
+    expect(second.b).toEqual(first.a);
+    const rules = cssRules();
+    expect(new Set(rules).size).toBe(rules.length);
+    expect(rules).toHaveLength(3);
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('gives different classes for different scopeIds', () => {
+    const a = createSxFn(createTypeStyles({ scopeId: 'one' }).classNaming);
+    const b = createSxFn(createTypeStyles({ scopeId: 'two' }).classNaming);
+    expect(a({ x: { color: 'red' } }).x.color).not.toBe(b({ x: { color: 'red' } }).x.color);
+  });
+
+  it('does not null logical longhands for a physical shorthand', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { padding: 8 } });
+    expect(a).toHaveProperty('paddingTop', null);
+    expect(a).not.toHaveProperty('paddingBlock');
+    expect(a).not.toHaveProperty('paddingBlockStart');
+  });
+
+  it('lets an explicit longhand replace the same side from a split', () => {
+    const { sx } = sxFor();
+    const { a } = sx({ a: { borderColor: 'red', borderTopColor: 'blue' } });
+    const top = cssRules().filter((r) => r.includes('border-top-color'));
+    expect(top).toHaveLength(1);
+    expect(top[0]).toContain('border-top-color: blue;');
+    expect(top[0]).toContain(classOf(a, 'borderTopColor'));
+  });
+
+  it('does not share a conditional class with an unconditional one', () => {
+    const { sx } = sxFor();
+    const { a, b } = sx({
+      a: { color: 'red' },
+      b: { color: 'red', '&:hover': { color: 'blue' } },
+    });
+    expect(a.color).not.toBe(b.color);
+  });
+});
