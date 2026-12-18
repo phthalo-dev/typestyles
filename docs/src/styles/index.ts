@@ -12,6 +12,7 @@ export { doc } from './doc';
 export { docPage } from './docPage';
 export { docAiActions } from './docAiActions';
 export { home } from './home';
+export { wordmark } from './wordmark';
 export { liveDemo } from './liveDemo';
 export { playground } from './playground';
 export * from './global';
