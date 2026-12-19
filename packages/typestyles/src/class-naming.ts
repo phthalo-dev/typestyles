@@ -286,6 +286,30 @@ export function buildComponentClassName(
   return className;
 }
 
+/**
+ * `sx({ name: entry })`: the entry's base class. The hash covers the entry, so the same name
+ * with different content (another file, an HMR edit) gets its own class.
+ */
+export function buildSxClassName(
+  cfg: ClassNamingConfig,
+  name: string,
+  entry: CSSProperties,
+): string {
+  const payload = stableSerialize({
+    ...(cfg.scopeId ? { scope: cfg.scopeId } : {}),
+    kind: 'sx',
+    name,
+    entry,
+  });
+  const hash = hashString(payload);
+  const className =
+    cfg.mode === 'compact'
+      ? `${cfg.prefix}-sx-${hash}`
+      : `${cfg.prefix}-sx-${sanitizeClassSegment(name)}-${hash}`;
+  trackEmittedClassName(className, `sx:${payload}`);
+  return className;
+}
+
 /** Built-in preset used internally when `mode: 'bem'`. Reference implementation for `mode: 'template'` users. */
 function bemTemplate(ctx: ClassNameContext): string {
   const base = ctx.element

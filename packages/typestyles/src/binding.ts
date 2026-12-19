@@ -1,9 +1,6 @@
 import type { ComponentAttrsResult } from './types';
 import { cx, devWarnOnce, isComponentAttrsResult } from './cx';
-import { isSxHandle, type SxHandleRuntime } from './sx-brand';
-import { coveredLonghands, isUnsplitOverlap, propertyTier } from './sx-properties';
-import { isBoxShorthand } from './sx-split';
-import { splitSxKey } from './sx-keys';
+import { SX_DEPTH, isSxHandle, positionClass, type SxHandleRuntime } from './sx-brand';
 
 export type RecipeInput = string | ComponentAttrsResult;
 
@@ -17,66 +14,38 @@ function isList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
 
-/**
- * May overlap a same-tier key without covering it: an unsplit border triad, or
- * `whiteSpace` / `textWrap`. The fold drops the earlier key of such a pair.
- */
-function hasFoldFallback(key: string): boolean {
-  const { property } = splitSxKey(key);
-  return isBoxShorthand(property) || isUnsplitOverlap(property);
-}
-
-/**
- * Whether `a` and `b` are same-tier keys on the same element or pseudo-element that set
- * a common longhand.
- */
-function overlapsAtSameTier(a: string, b: string): boolean {
-  const ka = splitSxKey(a);
-  const kb = splitSxKey(b);
-  return (
-    ka.pseudo === kb.pseudo &&
-    propertyTier(ka.property) === propertyTier(kb.property) &&
-    overlaps(coveredLonghands(ka.property), coveredLonghands(kb.property))
-  );
-}
-
-function overlaps(a: readonly string[], b: readonly string[]): boolean {
-  return a.some((x) => b.includes(x));
-}
-
 function flattenSx(parts: readonly unknown[], out: SxHandleRuntime[] = []): SxHandleRuntime[] {
   for (const part of parts) {
     if (isList(part)) flattenSx(part, out);
-    else if (isSxHandle(part)) out.push(part);
+    else if (isSxHandle(part)) {
+      if (typeof part.base === 'string') out.push(part);
+      else {
+        devWarnOnce(
+          'sx(): skipped an sx handle with no base class. It comes from another version of ' +
+            'typestyles; use handles from one typestyles copy.',
+        );
+      }
+    }
   }
   return out;
 }
 
-/** Fold handles left to right: the last handle to set a property wins. */
+/**
+ * Give each handle its merge position: the n-th (after keeping each handle's last
+ * occurrence) gets its `-n` class, so later handles outrank earlier ones. Past `SX_DEPTH`
+ * handles, the earliest ones share position 1.
+ */
 function foldSx(parts: readonly unknown[]): string[] {
-  const map = new Map<string, string>();
-  for (const handle of flattenSx(parts)) {
-    // The fallback only drops keys from earlier handles.
-    const earlier = new Set(map.keys());
-    for (const [key, value] of Object.entries(handle)) {
-      map.delete(key);
-      earlier.delete(key);
-      if (value === null) continue;
-      if (hasFoldFallback(key) || [...map.keys()].some((k) => hasFoldFallback(k))) {
-        for (const existing of [...map.keys()]) {
-          if (
-            earlier.has(existing) &&
-            (hasFoldFallback(key) || hasFoldFallback(existing)) &&
-            overlapsAtSameTier(existing, key)
-          ) {
-            map.delete(existing);
-          }
-        }
-      }
-      map.set(key, value);
-    }
+  const all = flattenSx(parts).map((h) => h.base);
+  const bases = all.filter((base, i) => all.lastIndexOf(base) === i);
+  const shared = Math.max(0, bases.length - SX_DEPTH);
+  if (shared > 0) {
+    devWarnOnce(
+      `sx(): more than ${SX_DEPTH} sx handles in one merge; the earliest ones share a position ` +
+        'and fall back to stylesheet order.',
+    );
   }
-  return [...new Set(map.values())];
+  return bases.map((base, i) => positionClass(base, Math.max(1, i + 1 - shared)));
 }
 
 /**

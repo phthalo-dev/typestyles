@@ -1,241 +1,195 @@
 import { insertRules } from '#sheet';
 import type { CSSProperties } from './types';
-import type { CSSRule } from './serialize-style';
-import { formatDeclaration, splitSelectorList } from './serialize-style';
+import {
+  resolveNestedSelector,
+  serializeStyle,
+  splitSelectorList,
+  type CSSRule,
+} from './serialize-style';
 import { isNestedSelectorKey } from './selector-keys';
-import { expandColorModesInProperties } from './color-modes';
-import { expandResponsiveInProperties } from './breakpoints';
-import { resolveSelectorChain } from './atomic-decompose';
-import { hashString, stableSerialize, type ClassNamingConfig } from './class-naming';
-import { trackEmittedClassName } from './registry';
+import { buildSxClassName, type ClassNamingConfig } from './class-naming';
 import { devWarnOnce } from './cx';
-import { coveredLonghands, propertyTier } from './sx-properties';
-import { isBoxShorthand, splitBoxShorthand } from './sx-split';
-import { SX_BRAND, type SxHandleRuntime } from './sx-brand';
-import { splitSxKey, sxKey } from './sx-keys';
-import { sxSubjectPseudo } from './sx-selectors';
-import { pageBreakReplacement, resolveSxAlias } from './sx-aliases';
+import { SX_BRAND, SX_DEPTH, positionClass, type SxHandleRuntime } from './sx-brand';
+import {
+  hasIdOnElement,
+  hasVendorPseudo,
+  isolateNesting,
+  stylesSubject,
+  wrapIdContexts,
+} from './sx-selectors';
 
-/** One `:not(#\#)` adds (1,0,0) specificity; repeated once per tier. */
+/** One `:not(#\#)` adds (1,0,0) specificity; position n repeats it n times. */
 const SPECIFICITY_BUMP = ':not(#\\#)';
 
-type SxDeclaration = {
-  /** The camelCase property to emit; differs from the handle key's for a kept vendor alias. */
-  property: string;
-  /** At-rule preludes, outermost first. */
-  atRules: readonly string[];
-  /** Nested selector keys, outermost first. */
-  nested: readonly string[];
-  value: string | number;
-};
-
-/** Stand-in for the class while keying: the class is only known once every declaration is in. */
+/** Stand-in for the class while checking selectors. */
 const SELF = '.__sx__';
 
-/** Same key iff the declarations emit to the same at-rules and selector (`&` is the base). */
-function conditionKey(decl: Pick<SxDeclaration, 'atRules' | 'nested'>): string {
-  return `${decl.atRules.join('\0')}\u0001${resolveSelectorChain(SELF, decl.nested)}`;
-}
-
-function pushDeclaration(
-  groups: Map<string, SxDeclaration[]>,
-  prop: string,
-  decl: SxDeclaration,
-): void {
-  let list = groups.get(prop);
-  if (!list) {
-    list = [];
-    groups.set(prop, list);
-  }
-  // Two declarations that emit the same property to the same selector and at-rules:
-  // the later one wins, as in CSS (e.g. split `borderColor` then an explicit
-  // `borderTopColor`). A prefixed fallback and its standard property both stay.
-  const key = conditionKey(decl);
-  const existing = list.findIndex((d) => d.property === decl.property && conditionKey(d) === key);
-  if (existing !== -1) list.splice(existing, 1);
-  list.push(decl);
-}
-
-const IMPORTANT_RE = /!\s*important/i;
-
-/** `!important` beats every normal declaration of the property, whatever the merge order. */
-function warnIfImportant(prop: string, value: string | number): void {
-  if (typeof value !== 'string' || !IMPORTANT_RE.test(value)) return;
-  devWarnOnce(
-    `sx(): \`${prop}: ${value}\` uses !important, which opts \`${prop}\` out of last-wins, as ` +
-      `in plain CSS: it beats every later override of that property (and its longhands) ` +
-      `unless the later one is !important too.`,
-  );
-}
-
-function warnIfPageBreak(prop: string): void {
-  const replacement = pageBreakReplacement(prop);
-  if (!replacement) return;
-  devWarnOnce(
-    `sx(): \`${prop}\` is a legacy alias of \`${replacement}\` with different values, so sx() ` +
-      `keeps it as written and it does not merge with \`${replacement}\`. Prefer \`${replacement}\`.`,
-  );
+/** The selector of merge position n: the position class plus n bumps. */
+function positionSelectorAt(base: string, n: number): string {
+  return `.${positionClass(base, n)}${SPECIFICITY_BUMP.repeat(n)}`;
 }
 
 /**
- * Group every declaration by handle key: the camelCase property, prefixed with the
- * pseudo-element it styles (`::before|width`). Pseudo-classes, ancestor contexts and
- * at-rules stay conditions of that key. A selector list is read item by item, and an
- * item that styles another element is dropped with a warning.
+ * The selector list every rule of a handle starts from: position n is the position
+ * class plus n bumps, so a later merge position outranks an earlier one on its own.
  */
-function collectDeclarations(
+function positionSelector(base: string): string {
+  const selectors: string[] = [];
+  for (let n = 1; n <= SX_DEPTH; n++) selectors.push(positionSelectorAt(base, n));
+  return selectors.join(', ');
+}
+
+function warnOtherElement(item: string): void {
+  devWarnOnce(
+    `sx(): \`${item}\` styles another element, so it is ignored. sx overrides can only ` +
+      `style the element itself and its pseudo-elements (\`&::before\`); style other ` +
+      `elements through their own class.`,
+  );
+}
+
+function warnIdOnElement(item: string): void {
+  devWarnOnce(
+    `sx(): \`${item}\` puts an ID selector on the element, so its rule can beat a later ` +
+      `sx handle. Use a class or attribute instead.`,
+  );
+}
+
+/** A nested rule with a vendor pseudo, taken out of the entry to be emitted on its own. */
+interface VendorRule {
+  /** The cleaned at-rule and selector keys above `key`. */
+  path: readonly string[];
+  key: string;
+  value: CSSProperties;
+}
+
+/**
+ * Set `out[key]`, keeping a value already there. Only a selector key can repeat, when
+ * dropping list items makes it equal to an earlier one (`&:hover, & span` then `&:hover`).
+ * Each block stays its own rule in source order, as in plain CSS: the repeat gets trailing
+ * spaces, which the selector list split trims, and `uniqueKeys` keeps the rules apart.
+ */
+function setKey(out: Record<string, unknown>, key: string, value: unknown): void {
+  let unique = key;
+  while (Object.prototype.hasOwnProperty.call(out, unique)) unique += ' ';
+  out[unique] = value;
+}
+
+/**
+ * A copy of `properties` without the selector-list items that style another element,
+ * each dropped with a warning. `parents` are the selectors `properties` applies to,
+ * resolved against `SELF`; a nested item is kept only if it styles the element under
+ * every one of them. Ancestor IDs and every `&` but the element's own are wrapped in
+ * `:where()`, so an item adds no ID-level specificity beyond its merge position. Items
+ * with a vendor pseudo go to `vendor` (with the keys above them) instead of the copy;
+ * inside such an item (`vendor` is null) they stay. At-rules recurse; declarations and
+ * value objects (responsive, colour mode) are kept.
+ */
+function restrictToSubject(
   properties: CSSProperties,
-  atRules: readonly string[],
-  nested: readonly string[],
-  groups: Map<string, SxDeclaration[]>,
-  pseudo = '',
-): void {
+  parents: readonly string[],
+  path: readonly string[],
+  vendor: VendorRule[] | null,
+): CSSProperties {
+  const out: Record<string, unknown> = {};
   for (const [prop, value] of Object.entries(properties)) {
     if (value == null) continue;
 
     if (isNestedSelectorKey(prop)) {
       // Each list item on its own: a bad item is dropped, the rest are kept.
-      for (const item of splitSelectorList(prop)) {
-        const chain = [...nested, item];
+      const kept: string[] = [];
+      for (const raw of splitSelectorList(prop)) {
         // A bare item (`span` in `&, span`) is not a nested selector and would
         // otherwise resolve to the element itself.
-        const itemPseudo = isNestedSelectorKey(item)
-          ? sxSubjectPseudo(resolveSelectorChain(SELF, chain), SELF)
-          : null;
-        if (itemPseudo === null) {
-          devWarnOnce(
-            `sx(): \`${item}\` styles another element, so it is ignored. sx overrides can only ` +
-              `style the element itself and its pseudo-elements (\`&::before\`); style other ` +
-              `elements through their own class.`,
-          );
+        const onSubject =
+          isNestedSelectorKey(raw) &&
+          parents.every((parent) => {
+            const resolved = resolveNestedSelector(parent, raw);
+            return resolved !== null && stylesSubject(resolved, SELF);
+          });
+        if (!onSubject) {
+          warnOtherElement(raw);
           continue;
         }
-        collectDeclarations(value as CSSProperties, atRules, chain, groups, itemPseudo);
+        if (hasIdOnElement(raw)) warnIdOnElement(raw);
+        const item = wrapIdContexts(isolateNesting(raw));
+        if (vendor && hasVendorPseudo(item)) {
+          vendor.push({
+            path,
+            key: item,
+            value: restrictToSubject(value as CSSProperties, resolveAll(parents, item), [], null),
+          });
+          continue;
+        }
+        kept.push(item);
       }
+      if (kept.length === 0) continue;
+      const key = kept.join(', ');
+      const next = kept.flatMap((item) => resolveAll(parents, item));
+      setKey(out, key, restrictToSubject(value as CSSProperties, next, [...path, key], vendor));
       continue;
     }
     if (prop.startsWith('@')) {
-      collectDeclarations(value as CSSProperties, [...atRules, prop], nested, groups, pseudo);
+      setKey(
+        out,
+        prop,
+        restrictToSubject(value as CSSProperties, parents, [...path, prop], vendor),
+      );
       continue;
     }
-
-    const primitive = value as string | number;
-    warnIfImportant(prop, primitive);
-    warnIfPageBreak(prop);
-    if (isBoxShorthand(prop) && (typeof value === 'string' || typeof value === 'number')) {
-      const split = splitBoxShorthand(prop, primitive);
-      if (split) {
-        for (const [longhand, longValue] of Object.entries(split)) {
-          pushDeclaration(groups, sxKey(pseudo, longhand), {
-            property: longhand,
-            atRules,
-            nested,
-            value: longValue,
-          });
-        }
-        continue;
-      }
-      devWarnOnce(
-        `sx(): could not split \`${prop}: ${String(value)}\` into per-side longhands, so the ` +
-          `shorthand is kept. A later override that sets any border side replaces all of it.`,
-      );
-    }
-    const alias = resolveSxAlias(prop);
-    pushDeclaration(groups, sxKey(pseudo, alias.key), {
-      property: alias.emit,
-      atRules,
-      nested,
-      value: primitive,
-    });
+    out[prop] = value;
   }
+  return out as CSSProperties;
 }
 
-/** `key` is the handle key, so a pseudo-element property never shares a class with the element's. */
-function sxClassName(cfg: ClassNamingConfig, key: string, decls: SxDeclaration[]): string {
-  const scope = cfg.scopeId ? { scope: cfg.scopeId } : {};
-  const { property } = splitSxKey(key);
-  const only = decls.length === 1 ? decls[0] : undefined;
-  const unconditioned =
-    only && only.atRules.length === 0 && only.nested.length === 0 && only.property === property;
-  // A conditional property hashes its whole condition set, so every entry that
-  // shares the class also shares the same rules in the same order. A kept vendor
-  // alias hashes the property it emits.
-  const payload = stableSerialize(
-    unconditioned
-      ? { ...scope, kind: 'sx', property: key, value: only.value }
-      : {
-          ...scope,
-          kind: 'sx',
-          property: key,
-          conditions: decls.map((d) =>
-            d.property === property
-              ? [d.atRules, d.nested, d.value]
-              : [d.atRules, d.nested, d.value, d.property],
-          ),
-        },
-  );
-  const className = `${cfg.prefix}-sx-${hashString(payload)}`;
-  trackEmittedClassName(className, `sx:${payload}`);
-  return className;
-}
-
-function sxRule(
-  className: string,
-  keyProperty: string,
-  tier: number,
-  decl: SxDeclaration,
-): CSSRule {
-  const bump = SPECIFICITY_BUMP.repeat(tier);
-  // Inside an at-rule the class repeats once more, so it beats the same
-  // property's unconditioned rule regardless of order.
-  const base =
-    decl.atRules.length > 0 ? `.${className}.${className}${bump}` : `.${className}${bump}`;
-  const selector = resolveSelectorChain(base, decl.nested);
-  // Sheet dedupe is by key: a kept vendor alias shares the selector with its standard property.
-  let key = decl.property === keyProperty ? selector : `${selector}\u0001${decl.property}`;
-  let css = `${selector} { ${formatDeclaration(decl.property, decl.value)}; }`;
-  for (const at of [...decl.atRules].reverse()) {
-    key = `${at}:${key}`;
-    css = `${at} { ${css} }`;
-  }
-  return { key, css };
-}
-
-function createSxHandle(cfg: ClassNamingConfig, entry: CSSProperties): SxHandleRuntime {
-  const withModes = expandColorModesInProperties(entry, cfg.colorModes, cfg.breakpoints);
-  const expanded = expandResponsiveInProperties(withModes, cfg.breakpoints);
-
-  const groups = new Map<string, SxDeclaration[]>();
-  collectDeclarations(expanded, [], [], groups);
-
-  const handle: Record<string, string | null> = {};
-  const rules: CSSRule[] = [];
-  for (const [key, decls] of groups) {
-    const className = sxClassName(cfg, key, decls);
-    handle[key] = className;
-    const { property } = splitSxKey(key);
-    const tier = propertyTier(property);
-    for (const decl of decls) rules.push(sxRule(className, property, tier, decl));
-  }
-  for (const key of groups.keys()) {
-    const { pseudo, property } = splitSxKey(key);
-    for (const longhand of coveredLonghands(property)) {
-      const covered = sxKey(pseudo, longhand);
-      if (!groups.has(covered)) handle[covered] = null;
-    }
-  }
-
-  // Always unlayered: unlayered rules beat every layered component rule.
-  insertRules(rules);
-
-  (handle as { [SX_BRAND]?: true })[SX_BRAND] = true;
-  return Object.freeze(handle) as SxHandleRuntime;
+/** `item` resolved against each parent selector. */
+function resolveAll(parents: readonly string[], item: string): string[] {
+  return parents.map((parent) => resolveNestedSelector(parent, item) ?? parent);
 }
 
 /**
- * Build `sx(entries)`: each named style object becomes a frozen handle mapping
- * property (or `::pseudo|property`) to class, backed by unlayered rules whose specificity grows with the
- * property's shorthand tier.
+ * Give a repeated rule key (`&` next to the element's own declarations, `&:hover` next to
+ * `:hover`) a suffix, so `insertRules` keeps both rules in source order, as in plain CSS.
+ * The suffix depends only on the entry, so re-registering it still dedupes.
+ */
+function uniqueKeys(rules: CSSRule[]): CSSRule[] {
+  const seen = new Map<string, number>();
+  return rules.map((rule) => {
+    const count = seen.get(rule.key) ?? 0;
+    seen.set(rule.key, count + 1);
+    return count === 0 ? rule : { key: `${rule.key} [sx:${count}]`, css: rule.css };
+  });
+}
+
+function createSxHandle(
+  cfg: ClassNamingConfig,
+  name: string,
+  entry: CSSProperties,
+): SxHandleRuntime {
+  const base = buildSxClassName(cfg, name, entry);
+  const options = { breakpoints: cfg.breakpoints, colorModes: cfg.colorModes };
+  const vendor: VendorRule[] = [];
+  const cleaned = restrictToSubject(entry, [SELF], [], vendor);
+  const rules = serializeStyle(positionSelector(base), cleaned, options);
+  // A browser drops a whole selector list over one vendor pseudo it does not know, so
+  // those rules get one selector per position. They come after the entry's other rules,
+  // which moves them later than where they were written.
+  for (const { path, key, value } of vendor) {
+    const rebuilt = path.reduceRight<CSSProperties>(
+      (inner, outer) => ({ [outer]: inner }) as CSSProperties,
+      { [key]: value } as CSSProperties,
+    );
+    for (let n = 1; n <= SX_DEPTH; n++) {
+      rules.push(...serializeStyle(positionSelectorAt(base, n), rebuilt, options));
+    }
+  }
+  // Always unlayered: unlayered rules beat every layered component rule.
+  insertRules(uniqueKeys(rules));
+  return Object.freeze({ [SX_BRAND]: true, base } as const);
+}
+
+/**
+ * Build `sx(entries)`: each named style object becomes one unlayered rule whose selector
+ * lists every merge position, and a frozen handle holding its base class.
  */
 export function createSxFn(
   classNaming: ClassNamingConfig,
@@ -243,7 +197,7 @@ export function createSxFn(
   return (entries) => {
     const out: Record<string, SxHandleRuntime> = {};
     for (const [name, entry] of Object.entries(entries)) {
-      out[name] = createSxHandle(classNaming, entry ?? {});
+      out[name] = createSxHandle(classNaming, name, entry ?? {});
     }
     return out;
   };

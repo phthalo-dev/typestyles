@@ -20,8 +20,9 @@ type AcceptSlots<P> = {
 };
 
 /**
- * An `sx()` handle: the runtime class map plus a phantom record `P` of each property it
- * sets and the literal values it sets it to.
+ * An `sx()` handle: the runtime handle (its base class, from which the merge picks a
+ * position class) plus a phantom record `P` of each property it sets and the literal
+ * values it sets it to.
  *
  * `SxHandle` with no argument (or an empty `P`) is any handle: it fits `Styles`, but not a
  * narrowed `Styles<Allowed>` or `StylesWithout<Disallowed>`, since its properties are unknown.
@@ -151,14 +152,18 @@ type PseudoName<S extends string> = S extends `${TakeIdent<S>}(${infer Args})${s
   ? `${TakeIdent<S>}(${Args})`
   : StandardPseudo<TakeIdent<S>>;
 
-/** Vendor pseudo-elements keyed as the standard one; mirrors `sx-selectors.ts`. */
+/**
+ * Vendor pseudo-elements the types record under the standard name (`::-moz-placeholder`
+ * as `::placeholder`), so an allowlist for the standard one covers them. Types only: `sx()`
+ * emits the selector as written.
+ */
 type StandardPseudo<N extends string> = N extends '-webkit-input-placeholder' | '-moz-placeholder'
   ? 'placeholder'
   : N;
 
 type LegacyPseudoElement = 'before' | 'after' | 'first-line' | 'first-letter';
 
-/** The pseudo-elements in one selector item, normalised to `::name` (as `sx()` keys them). */
+/** The pseudo-elements in one selector item, normalised to `::name` for the type records. */
 type ItemPseudo<S extends string> = S extends `${string}::${infer Rest}`
   ? `::${PseudoName<Rest>}${ItemPseudo<Rest>}`
   : LegacyPseudo<S>;
@@ -201,7 +206,7 @@ type AfterLastNesting<S extends string> = S extends `${string}&${infer T}`
   ? AfterLastNesting<T>
   : S;
 
-/** Whether a selector item styles another element (mirrors `sxSubjectPseudo`); per item for a union. */
+/** Whether a selector item styles another element (mirrors `stylesSubject` in `sx-selectors.ts`); per item for a union. */
 type ItemChangesSubject<S extends string> = S extends string
   ? StripGroups<S> extends `${string}&${string}`
     ? AfterLastNesting<
@@ -221,7 +226,12 @@ type ItemChangesSubject<S extends string> = S extends string
 type ChangesSubject<K extends string> =
   true extends ItemChangesSubject<ListItems<K>> ? true : false;
 
-/** Aliases `sx()` keys by their standard property; mirrors `sx-aliases.ts`. */
+/**
+ * Legacy and vendor names CSS treats as aliases of a standard property (`wordWrap` is
+ * `overflowWrap`). Allowlists check them under the standard name, so a handle that sets
+ * either name fits `Styles<{ overflowWrap?: … }>`. Types only: `sx()` emits the property
+ * as written.
+ */
 type SxAliases = {
   wordWrap: 'overflowWrap';
   gridGap: 'gap';

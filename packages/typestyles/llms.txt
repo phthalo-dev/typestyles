@@ -45,7 +45,7 @@ export const button = recipe({
   },
 });
 
-// Call-site overrides: declared once at module scope, always beat component styles.
+// Call-site overrides: declared once at module scope, beat component styles (barring IDs or !important).
 const local = sx({ flush: { marginBlock: 0 } });
 
 // Usage: button({ intent: 'ghost' }).className; mergeProps(button(), local.flush)
@@ -63,7 +63,7 @@ const local = sx({ flush: { marginBlock: 0 } });
 - `cx(...classes)` — join class names (handles falsy values); warns in dev on attribute-mode recipe results
 - `mergeProps(result, ...classNames)` — spread recipe attrs + merged `className` (attribute mode default binding)
 - `combine(...parts)` — merge multiple recipe slots onto one element (class union + compatible attrs)
-- `sx({ name: styleObject })` — module-scope call-site overrides; handles go to `mergeProps` / `combine`, last wins per property, always beat component styles (unlayered). Type props with `Styles<{…}>` / `StylesWithout<{…}>`. See https://typestyles.dev/docs/overrides.md
+- `sx({ name: styleObject })` — module-scope call-site overrides; one unlayered rule per entry; handles go to `mergeProps` / `combine`, where a later handle beats an earlier one (up to 4 deep) and CSS resolves the rest; beat component styles unless a component rule uses an ID or `!important`. Type props with `Styles<{…}>` / `StylesWithout<{…}>`. See https://typestyles.dev/docs/overrides.md
 - `compose(...fns)` — compose style functions
 - Nested layers: `layers: { order, token, style, global? }`
 

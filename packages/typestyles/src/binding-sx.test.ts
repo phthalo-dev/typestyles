@@ -1,15 +1,19 @@
-import { describe, it, expect, beforeEach } from 'vite-plus/test';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test';
 import { createSxFn } from './sx';
 import { createTypeStyles } from './create-type-styles';
-import type { SxHandleRuntime } from './sx-brand';
+import { SX_BRAND, type SxHandleRuntime } from './sx-brand';
 import { mergeProps, combine } from './binding';
 import { reset } from './sheet';
 import { registeredNamespaces, resetEmittedClassNameTracking } from './registry';
+import { resetBindingDevWarnings } from './cx';
 
 function setup() {
   const ts = createTypeStyles({ scopeId: 'app', prefix: 'app' });
   const make = createSxFn(ts.classNaming);
-  const sx = (entry: Parameters<typeof make>[0][string]) => make({ h: entry }).h as SxHandleRuntime;
+  let count = 0;
+  // A distinct name per call, so handles with the same content still differ.
+  const sx = (entry: Parameters<typeof make>[0][string]) =>
+    make({ [`h${++count}`]: entry })[`h${count}`] as SxHandleRuntime;
   return { ts, sx };
 }
 
@@ -22,197 +26,95 @@ describe('sx handles in mergeProps / combine', () => {
     reset();
     registeredNamespaces.clear();
     resetEmittedClassNameTracking();
+    resetBindingDevWarnings();
   });
 
-  it('mergeProps keeps recipe attrs and ends with the flush class', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('mergeProps keeps recipe attrs and ends with the handle position class', () => {
     const { ts, sx } = setup();
     const button = ts.recipe({ name: 'btn', styles: { base: { color: 'red' } } });
     const flush = sx({ margin: 0 });
     const result = mergeProps(button(), flush);
     const plain = mergeProps(button());
-    expect(result).toEqual({ ...plain, className: expect.stringMatching(/ app-sx-\w+$/) });
-    expect(classes(result).at(-1)).toBe(flush.margin);
+    expect(result).toEqual({ ...plain, className: expect.stringMatching(/ app-sx-h1-\w+-1$/) });
+    expect(classes(result).at(-1)).toBe(`${flush.base}-1`);
   });
 
-  it('last wins for the same property', () => {
+  it('gives each handle its merge position', () => {
     const { sx } = setup();
     const a = sx({ color: 'red' });
     const b = sx({ color: 'blue' });
-    expect(classes(combine(a, b))).toEqual([b.color]);
+    expect(classes(mergeProps('x', a, b))).toEqual(['x', `${a.base}-1`, `${b.base}-2`]);
+    expect(classes(combine(b, a))).toEqual([`${b.base}-1`, `${a.base}-2`]);
   });
 
-  it('shorthand after longhand drops the longhand', () => {
+  it('keeps the last occurrence of a repeated handle', () => {
     const { sx } = setup();
-    const a = sx({ paddingTop: '1px' });
-    const b = sx({ padding: '2px' });
-    expect(classes(combine(a, b))).toEqual([b.padding]);
-  });
-
-  it('longhand after shorthand keeps both', () => {
-    const { sx } = setup();
-    const a = sx({ padding: '2px' });
-    const b = sx({ paddingTop: '1px' });
-    expect(classes(combine(a, b))).toEqual([a.padding, b.paddingTop]);
-  });
-
-  it('conditions are replaced as a group', () => {
-    const { sx } = setup();
-    const a = sx({ '&:hover': { color: 'red' } });
+    const a = sx({ color: 'red' });
     const b = sx({ color: 'blue' });
-    expect(classes(combine(a, b))).toEqual([b.color]);
+    expect(classes(combine(a, b, a))).toEqual([`${b.base}-1`, `${a.base}-2`]);
   });
 
-  it('flattens arrays and ignores falsy values', () => {
+  it('flattens nested arrays and skips falsy values', () => {
     const { sx } = setup();
     const a = sx({ color: 'red' });
     const b = sx({ margin: 0 });
-    expect(combine([a, false, [b, null]])).toEqual(combine(a, b));
-  });
-
-  it('unsplit triad fallback drops the overlapping key in either order', () => {
-    const { sx } = setup();
-    const c = sx({ borderColor: 'var(--c)' });
-    const t = sx({ borderTop: '1px solid' });
-    expect(classes(combine(c, t))).toEqual([t.borderTop]);
-    expect(classes(combine(t, c))).toEqual([c.borderColor]);
-  });
-
-  it('a logical triad splits, so it is last-wins against a logical side', () => {
-    const { sx } = setup();
-    const color = sx({ borderInlineColor: 'blue' });
-    const side = sx({ borderInlineStart: '2px solid red' });
-    expect(color).not.toHaveProperty('borderInlineColor');
-    expect(classes(mergeProps('', side, color))).toEqual([
-      side.borderInlineStart,
-      color.borderInlineStartColor,
-      color.borderInlineEndColor,
-    ]);
-    expect(classes(mergeProps('', color, side))).toEqual([
-      color.borderInlineEndColor,
-      side.borderInlineStart,
+    expect(classes(combine([a, [false, [b]], null]))).toEqual([`${a.base}-1`, `${b.base}-2`]);
+    expect(classes(mergeProps('', [a, [false, [b]], null]))).toEqual([
+      `${a.base}-1`,
+      `${b.base}-2`,
     ]);
   });
 
-  it('unsplit logical triad fallback drops the overlapping key in either order', () => {
+  it('4 handles take positions 1..4 without a warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { sx } = setup();
-    const c = sx({ borderBlockWidth: 'var(--w)' });
-    const s = sx({ borderBlockEnd: '1px solid' });
-    expect(classes(combine(c, s))).toEqual([s.borderBlockEnd]);
-    expect(classes(combine(s, c))).toEqual([c.borderBlockWidth]);
+    const hs = [1, 2, 3, 4].map((n) => sx({ margin: n }));
+    expect(classes(combine(...hs))).toEqual(hs.map((h, i) => `${h.base}-${i + 1}`));
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('whiteSpace and textWrap overlap, so the later one drops the earlier', () => {
+  it('5 handles collapse the first two onto position 1 and warn once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { sx } = setup();
-    const w = sx({ whiteSpace: 'nowrap' });
-    const t = sx({ textWrap: 'balance' });
-    expect(classes(combine(w, t))).toEqual([t.textWrap]);
-    expect(classes(combine(t, w))).toEqual([w.whiteSpace]);
-  });
-
-  it('a later whiteSpace drops an earlier textWrapMode longhand', () => {
-    const { sx } = setup();
-    const m = sx({ textWrapMode: 'nowrap' });
-    const w = sx({ whiteSpace: 'normal' });
-    expect(classes(combine(m, w))).toEqual([w.whiteSpace]);
-  });
-
-  it('triad keys inside one handle never delete each other', () => {
-    const { sx } = setup();
-    const a = sx({ borderColor: 'var(--c)', borderTop: '2px solid' });
-    const b = sx({ borderTop: '2px solid', borderColor: 'var(--c)' });
-    expect(classes(combine(a))).toEqual([a.borderColor, a.borderTop]);
-    expect(classes(mergeProps(b))).toEqual([b.borderTop, b.borderColor]);
-  });
-
-  it('a pseudo-element property and the element property never replace each other', () => {
-    const { sx } = setup();
-    const before = sx({ '&::before': { content: '"a"', width: '10px' } });
-    const own = sx({ width: '100px' });
-    expect(classes(mergeProps('', before, own))).toEqual([
-      before['::before|content'],
-      before['::before|width'],
-      own.width,
+    const [a, b, c, d, e] = [1, 2, 3, 4, 5].map((n) => sx({ margin: n }));
+    expect(classes(combine(a, b, c, d, e))).toEqual([
+      `${a.base}-1`,
+      `${b.base}-1`,
+      `${c.base}-2`,
+      `${d.base}-3`,
+      `${e.base}-4`,
     ]);
-    expect(classes(mergeProps('', own, before))).toEqual([
-      own.width,
-      before['::before|content'],
-      before['::before|width'],
-    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('more than 4');
   });
 
-  it('is last-wins per property within a pseudo-element', () => {
+  it('skips a branded object without a string base, with a dev warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { sx } = setup();
-    const a = sx({ '&::before': { color: 'red' } });
-    const b = sx({ '&:hover::before': { color: 'blue' } });
-    expect(classes(combine(a, b))).toEqual([b['::before|color']]);
-    expect(classes(combine(b, a))).toEqual([a['::before|color']]);
-  });
-
-  it('a pseudo-element shorthand nulls its own longhands, never the element ones', () => {
-    const { sx } = setup();
-    const top = sx({ marginTop: '8px', '&::before': { marginTop: '2px' } });
-    const all = sx({ '&::before': { margin: '0px' } });
-    expect(classes(combine(top, all))).toEqual([top.marginTop, all['::before|margin']]);
-    const later = sx({ '&::before': { marginTop: '1px' } });
-    expect(classes(combine(all, later))).toEqual([
-      all['::before|margin'],
-      later['::before|marginTop'],
-    ]);
-  });
-
-  it('the unsplit triad fallback stays within one pseudo-element', () => {
-    const { sx } = setup();
-    const c = sx({ '&::before': { borderColor: 'var(--c)' } });
-    const t = sx({ '&::before': { borderTop: '1px solid' } });
-    const own = sx({ borderTop: '1px solid' });
-    expect(classes(combine(c, t))).toEqual([t['::before|borderTop']]);
-    expect(classes(combine(c, own))).toEqual([c['::before|borderColor'], own.borderTop]);
-    expect(classes(combine(own, c))).toEqual([own.borderTop, c['::before|borderColor']]);
-  });
-
-  it('folds legacy aliases with their standard property (M2)', () => {
-    const { sx } = setup();
-    const wordWrap = sx({ wordWrap: 'normal' });
-    const overflowWrap = sx({ overflowWrap: 'anywhere' });
-    expect(classes(combine(wordWrap, overflowWrap))).toEqual([overflowWrap.overflowWrap]);
-    expect(classes(combine(overflowWrap, wordWrap))).toEqual([wordWrap.overflowWrap]);
-
-    const gridGap = sx({ gridGap: '0px' });
-    const gap = sx({ gap: '16px' });
-    const rowGap = sx({ rowGap: '4px' });
-    const gridRowGap = sx({ gridRowGap: '9px' });
-    expect(classes(combine(gridGap, gap))).toEqual([gap.gap]);
-    expect(classes(combine(gap, gridGap))).toEqual([gridGap.gap]);
-    expect(classes(combine(gridRowGap, rowGap))).toEqual([rowGap.rowGap]);
-    expect(classes(combine(rowGap, gridRowGap))).toEqual([gridRowGap.rowGap]);
-    expect(classes(combine(gap, gridRowGap))).toEqual([gap.gap, gridRowGap.rowGap]);
-  });
-
-  it('folds -webkit-mask with the standard mask properties', () => {
-    const { sx } = setup();
-    const webkitMask = sx({ WebkitMask: 'none' });
-    const maskImage = sx({ maskImage: 'linear-gradient(red, red)' });
-    expect(classes(combine(webkitMask, maskImage))).toEqual([webkitMask.mask, maskImage.maskImage]);
-    expect(classes(combine(maskImage, webkitMask))).toEqual([webkitMask.mask]);
-  });
-
-  it('folds a vendor placeholder with ::placeholder', () => {
-    const { sx } = setup();
-    const webkit = sx({ '&::-webkit-input-placeholder': { color: 'blue' } });
-    const std = sx({ '&::placeholder': { color: 'red' } });
-    expect(classes(combine(webkit, std))).toEqual([std['::placeholder|color']]);
-    expect(classes(combine(std, webkit))).toEqual([webkit['::placeholder|color']]);
+    const a = sx({ color: 'red' });
+    const old = { [SX_BRAND]: true, color: 'x' } as unknown as SxHandleRuntime;
+    expect(classes(mergeProps('y', old, a))).toEqual(['y', `${a.base}-1`]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      '[typestyles] sx(): skipped an sx handle with no base class. It comes from another ' +
+        'version of typestyles; use handles from one typestyles copy.',
+    );
   });
 
   it('mergeProps mixes strings, falsy values and handles', () => {
     const { sx } = setup();
     const h = sx({ color: 'red' });
-    expect(mergeProps('x', false, h, 'y')).toEqual({ className: `x y ${h.color}` });
+    expect(mergeProps('x', false, h, 'y')).toEqual({ className: `x y ${h.base}-1` });
   });
 
   it('an empty handle is not treated as options', () => {
     const { sx } = setup();
-    expect(combine(sx({}))).toEqual({ className: '' });
+    const h = sx({});
+    expect(combine(h)).toEqual({ className: `${h.base}-1` });
   });
 
   it('string-only calls are unchanged', () => {
